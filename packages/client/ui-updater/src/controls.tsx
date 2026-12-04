@@ -32,16 +32,6 @@ import { isUpdateChannel, type UpdaterPreferencesStore } from "./store"
 
 type CheckPhase = "idle" | "checking" | "up-to-date" | "error"
 
-export function HarmonyUpdateAboutSection({ locale }: { locale: "zh" | "en" }) {
-  return (
-    <p className="text-sm text-muted-foreground">
-      {locale === "zh"
-        ? "此测试版通过安装新的 HAP 更新。"
-        : "Install a new HAP to update this test build."}
-    </p>
-  )
-}
-
 const toMirrorToggleValue = (mirror: string): string => (mirror === "" ? "__direct__" : mirror)
 
 export interface UpdaterAboutInject {

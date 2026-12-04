@@ -26,6 +26,12 @@ assert(
 )
 const profile = JSON.parse(text("module.json"))
 assert.equal(profile.app.bundleName, "me.uwen.orahako")
+const native = JSON.parse(fs.readFileSync(new URL("./app/AppScope/app.json5", import.meta.url), "utf8")).app
+assert.equal(profile.app.versionName, native.versionName)
+assert.equal(profile.app.versionCode, native.versionCode)
+assert(files["resources/rawfile/web/generated/oss-notices.json"], "Missing offline open source notices")
+const notices = JSON.parse(text("resources/rawfile/web/generated/oss-notices.json"))
+assert(notices.packages.length > 100 && notices.packages.every((entry) => entry.texts.length > 0), "Incomplete license catalog")
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist")
 function fileNames(directory, relative = "") {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

@@ -1,3 +1,5 @@
+import bundleManager from '@ohos.bundle.bundleManager'
+import { HapDownloads } from './HapDownloads'
 import common from '@ohos.app.ability.common'
 import picker from '@ohos.file.picker'
 import util from '@ohos.util'
@@ -24,18 +26,20 @@ const capabilities: Capability[] = [
 export class NativeHost {
   readonly network: Network = new Network()
   launchUrl: string = ''
+  private downloads: HapDownloads
   private vault: Vault
   private queue: SerialQueue = new SerialQueue()
   private leases: Set<string> = new Set()
   private leaseSequence: number = 0
   private disposed: boolean = false
 
-  constructor(private context: common.UIAbilityContext, private updateSafeArea: () => void) {
+  constructor(private context: common.UIAbilityContext, private updateSafeArea: () => void, progress: (data: JsonMap) => void = () => {}) {
+    this.downloads = new HapDownloads(context, progress)
     this.vault = new Vault(context, { keyAlias: 'orahako.harmony.v1', fileName: 'orahako-vault-v1.bin' })
   }
 
   async initialize(): Promise<void> { await this.vault.load() }
-  resetDocument(): void { this.network.dispose(); this.leases.clear() }
+  resetDocument(): void { this.network.dispose(); this.downloads.reset(); this.leases.clear() }
   dispose(): void { this.disposed = true; this.resetDocument() }
 
   async invoke(id: string, service: string, method: string, args: JsonMap): Promise<Object | null> {
@@ -45,6 +49,10 @@ export class NativeHost {
         if (args['bridgeVersion'] !== 1) throw new Error('Unsupported bridge version')
         this.resetDocument()
         return { bridgeVersion: 1 }
+      }
+      if (method === 'getInfo') {
+        const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
+        return { bundleName: info.name, versionName: info.versionName, versionCode: info.versionCode }
       }
       if (method === 'getLaunchUrl') return { url: this.launchUrl }
       if (method === 'exitApp') { await this.context.terminateSelf(); return null }
@@ -69,6 +77,9 @@ export class NativeHost {
       try { await this.vault.save() } catch (error) { this.vault.state = previous; throw error }
       return null
     })
+    if (service === 'files' && method === 'downloadHap') return this.downloads.download(args)
+    if (service === 'files' && method === 'cancelHap') return this.downloads.cancel(text(args['token']))
+    if (service === 'files' && method === 'exportHap') return this.downloads.export(text(args['token']))
     if (service === 'files') return files(this.context, method, args, { origin: 'https://orahako.local', imageTitle: '酸橙盒' })
     if (service === 'native') {
       if (method === 'describe') return { capabilities }

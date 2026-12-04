@@ -1,6 +1,7 @@
 import { User } from "lucide-react"
 import {
   definePlugin,
+  createObservableSource,
   PLUGIN_API_VERSION,
   pluginPageHref,
   resolveContributionText,
@@ -10,6 +11,7 @@ import {
   type PluginNavigationContribution,
 } from "@orahako/sdk"
 import "./slots-declare"
+import { AcknowledgmentsPage, type OpenSourceNotices } from "./pages/acknowledgments-page"
 import { AppearanceAvatarRow } from "./appearance-avatar-row"
 import { AvatarMediaController, isRenderableMediaUrl } from "./avatar-media"
 import { profileDictionary } from "./dictionary"
@@ -96,11 +98,37 @@ export const uiProfilePlugin = definePlugin<
     const appNameEn = config.appNameEn ?? "Orahako"
     const appVersion = config.appVersion ?? "0.0.0"
     const appBuild = config.appBuild ?? "dev"
-    const repoUrl = config.repoUrl ?? "https://github.com/Youwenqwq/orahako"
-    const repoLabel = config.repoLabel ?? "Youwenqwq/orahako"
+    const repoUrl = config.repoUrl ?? "https://github.com/houzijun3/orahako-hmos"
+    const repoLabel = config.repoLabel ?? "houzijun3/orahako-hmos"
     const license = config.license ?? "GPL-3.0"
     const copyright = config.copyright ?? `© ${new Date().getFullYear()} Youwenqwq`
 
+    const notices = createObservableSource<{ data: OpenSourceNotices | null; error: boolean }>({
+      data: null,
+      error: false,
+    })
+    let noticesAbort: AbortController | null = null
+    const loadNotices = async () => {
+      noticesAbort?.abort()
+      const abort = new AbortController()
+      noticesAbort = abort
+      notices.set({ data: null, error: false })
+      try {
+        const response = await fetch(
+          new URL("./generated/oss-notices.json", globalThis.location.href),
+          { signal: abort.signal }
+        )
+        if (!response.ok) throw new Error("Missing bundled notices")
+        const data: OpenSourceNotices = await response.json()
+        if (!abort.signal.aborted) notices.set({ data, error: false })
+      } catch {
+        if (!abort.signal.aborted) notices.set({ data: null, error: true })
+      }
+    }
+    ctx.effect(() => () => {
+      noticesAbort?.abort()
+      noticesAbort = null
+    })
     const store = profileStore.create(ctx.storage)
     const media = new AvatarMediaController({
       isNative: () => ctx.native.isNative,
@@ -292,12 +320,39 @@ export const uiProfilePlugin = definePlugin<
           license,
           copyright,
           ...(config.iconUrl !== undefined ? { iconUrl: config.iconUrl } : {}),
+          navigateToAcknowledgments: () => {
+            void loadNotices()
+            ctx.router.push({ route: "acknowledgments" })
+          },
           navigateToDebug: () => {
             ctx.router.push({ route: "debug" })
           },
         }),
       },
       AboutPage
+    )
+
+    ctx.ui.registerPage(
+      {
+        id: "acknowledgments",
+        route: "acknowledgments",
+        title: "开源鸣谢",
+        titleKey: "oss.title",
+        requiresProvider: false,
+        parent: "about",
+        dictionary: profileDictionary,
+        inject: () => {
+          if (!notices.getSnapshot().data && !notices.getSnapshot().error && !noticesAbort)
+            void loadNotices()
+          return {
+            hooks: { notices },
+            retry: () => {
+              void loadNotices()
+            },
+          }
+        },
+      },
+      AcknowledgmentsPage
     )
 
     ctx.ui.registerPage(

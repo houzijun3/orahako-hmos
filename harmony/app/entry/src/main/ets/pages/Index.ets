@@ -40,7 +40,7 @@ struct Index {
   private async initialize(): Promise<void> {
     this.failure = ''
     try {
-      this.host = new NativeHost(this.context, () => this.updateSafeArea())
+      this.host = new NativeHost(this.context, () => this.updateSafeArea(), (data: JsonMap) => this.event('files:hapProgress', data))
       await this.host.initialize()
       this.host.launchUrl = this.launchUrl
       const script = await this.context.resourceManager.getRawFileContent('bootstrap.js')

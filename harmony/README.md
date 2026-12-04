@@ -1,7 +1,7 @@
 # HarmonyOS 7 移植
 
 基于上游 `v0.15.0-canary.11`（`6dbbcf9c75952b96c9d9c14313edccb9945326fc`）。
-独立包名 `me.uwen.orahako`，HAP 版本 `0.1.0`；可与旧燕大终端并存。
+独立包名 `me.uwen.orahako`，HAP 版本 `0.1.1`；可与旧燕大终端并存。
 React/Cordis 页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkTS。
 
 ## 当前范围
@@ -14,6 +14,9 @@ React/Cordis 页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 Ark
 - 支持文件选择、图片保存、文本/ICS 导出、返回键、前后台状态、深链和触感。
 - ZIP 和市场插件必须在清单和市场 release 中明确声明 `platforms: ["harmony"]`。
   API、应用版本、原生能力及 SHA-256 校验继续生效，重启时也复核已安装包。
+- 关于页链接指向本项目，并提供离线开源鸣谢（项目、版本、许可全文、搜索）。
+- 仅手动「检查更新」读取本仓库 Releases；有新版自动下载并校验 HAP，之后可通过系统选择器保存。
+  公开 HAP 未签名，需自行签名安装；应用不调用安装器。详见 [发布说明](RELEASE.md)。
 - Harmony 不执行 Android OTA、APK 安装或 PWA 更新。后台通知、提醒、系统日历同步与桌面卡片
   暂未实现，相关入口按原生能力隐藏；ICS 文件导出可用。
 
@@ -46,7 +49,7 @@ React/Cordis 页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 Ark
 可通过 `-BuildDirectory E:/OtherAsciiPath/orahako` 指定位置。
 `stage-app.mjs` 保留编译副本中已有的 DevEco 签名配置。
 
-产物：`harmony/artifacts/orahako-0.15.0-canary.11-harmony-0.1.0-unsigned.hap`。
+产物：`harmony/artifacts/orahako-0.15.0-canary.11-harmony-0.1.1-unsigned.hap`。
 `inspect-hap.mjs` 检查实际 HAP 的包名、ArkTS、Web 资源和桥脚本，输出大小及 SHA-256。
 
 ## 本项目调试签名和安装
@@ -90,7 +93,7 @@ Harmony CSP 不允许运行时 eval/WASM 编译。外部 ESM 使用纯 JS lexer�
 
 ## 验收步骤
 
-1. 断网冷启动，完成首次引导，确认没有 Android 权限提示或更新入口。
+1. 断网冷启动，完成首次引导，确认没有 Android 权限提示或 Android 更新入口。
 2. 联网后由用户在手机输入学校账号，验证登录和二次认证。
 3. 查课表、成绩、考试及其他已授权业务；退出再登录。
 4. 强制结束进程并重启，检查加密会话恢复和插件恢复。

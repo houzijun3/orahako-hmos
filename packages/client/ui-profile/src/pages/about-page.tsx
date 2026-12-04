@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react"
-import { Code, ExternalLink, Sparkles } from "lucide-react"
+import { BookOpen, ChevronRight, Code, ExternalLink, Sparkles } from "lucide-react"
 import { GroupedList, GroupedListIcon } from "@orahako/ui-primitives"
 import type { DerivedComponentProps, PluginLocale, SlotComponent } from "@orahako/sdk"
 import "../slots-declare"
@@ -21,6 +21,7 @@ export interface AboutPageInject {
   readonly license: string
   readonly copyright: string
   readonly iconUrl?: string
+  readonly navigateToAcknowledgments: () => void
   readonly navigateToDebug: () => void
   readonly now?: () => number
 }
@@ -106,6 +107,21 @@ export const AboutPage: SlotComponent<AboutPageProps> = (props) => {
               </a>
             )}
 
+            {props.navigateToAcknowledgments && (
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted/60"
+                onClick={props.navigateToAcknowledgments}
+              >
+                <GroupedListIcon>
+                  <BookOpen className="size-4" />
+                </GroupedListIcon>
+                <span className="flex-1 text-[15px] font-medium text-foreground">
+                  {props.t("oss.title")}
+                </span>
+                <ChevronRight className="size-4 text-muted-foreground/60" />
+              </button>
+            )}
             {extraNode !== null && extraNode}
           </GroupedList>
         </div>

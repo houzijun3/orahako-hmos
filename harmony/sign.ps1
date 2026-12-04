@@ -12,7 +12,11 @@ if (!(Test-Path -LiteralPath $configFile)) { throw 'Local signing/local.json is 
 $local = Get-Content -LiteralPath $configFile -Raw | ConvertFrom-Json
 # Read the existing credential store only for this local signing process.
 $config = Get-Content -LiteralPath $local.configurationFile -Raw | ConvertFrom-Json
-if (!$InputHap) { $InputHap = Join-Path $PSScriptRoot 'artifacts/orahako-0.15.0-canary.11-harmony-0.1.0-unsigned.hap' }
+if (!$InputHap) {
+  $webVersion = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+  $hapVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'app/AppScope/app.json5') -Raw | ConvertFrom-Json).app.versionName
+  $InputHap = Join-Path $PSScriptRoot "artifacts/orahako-$webVersion-harmony-$hapVersion-unsigned.hap"
+}
 $InputHap = (Resolve-Path -LiteralPath $InputHap).Path
 if (!$InputHap.EndsWith('-unsigned.hap')) { throw 'Expected the unsigned build artifact.' }
 $output = $InputHap.Substring(0, $InputHap.Length - '-unsigned.hap'.Length) + '-signed.hap'

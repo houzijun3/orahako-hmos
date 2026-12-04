@@ -22,7 +22,9 @@ for (const required of ["LICENSE", "harmony/NOTICE", "harmony/README.md", "harmo
   if (!entries[required]) throw new Error(`Missing source: ${required}`)
 const bytes = zipSync(entries, { level: 6 })
 if (Object.keys(unzipSync(bytes)).length !== Object.keys(entries).length) throw new Error("Archive validation failed")
-const artifact = "orahako-0.15.0-canary.11-harmony-0.1.0-source.zip"
+const webVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version
+const hapVersion = JSON.parse(fs.readFileSync(path.join(root, "harmony/app/AppScope/app.json5"), "utf8")).app.versionName
+const artifact = `orahako-${webVersion}-harmony-${hapVersion}-source.zip`
 fs.mkdirSync(path.join(root, "harmony/artifacts"), { recursive: true })
 fs.writeFileSync(path.join(root, "harmony/artifacts", artifact), bytes)
 const report = { artifact, files: Object.keys(entries).length, bytes: bytes.length,

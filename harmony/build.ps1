@@ -72,7 +72,9 @@ try {
   Set-Location -LiteralPath $repoRoot
   $artifacts = Join-Path $PSScriptRoot 'artifacts'
   New-Item -ItemType Directory -Force $artifacts | Out-Null
-  $hap = Join-Path $artifacts 'orahako-0.15.0-canary.11-harmony-0.1.0-unsigned.hap'
+  $webVersion = (Get-Content -LiteralPath (Join-Path $repoRoot 'package.json') -Raw | ConvertFrom-Json).version
+  $hapVersion = (Get-Content -LiteralPath (Join-Path $nativeSource 'AppScope/app.json5') -Raw | ConvertFrom-Json).app.versionName
+  $hap = Join-Path $artifacts "orahako-$webVersion-harmony-$hapVersion-unsigned.hap"
   Copy-Item -LiteralPath (Join-Path $BuildDirectory 'entry/build/default/outputs/default/entry-default-unsigned.hap') -Destination $hap
   Invoke-Checked 'node' @('harmony/inspect-hap.mjs', $hap) 'hap-inspection'
   Get-FileHash -Algorithm SHA256 -LiteralPath $hap

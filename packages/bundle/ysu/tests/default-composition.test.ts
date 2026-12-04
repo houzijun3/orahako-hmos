@@ -68,7 +68,7 @@ describe("default composition", () => {
     expect(configs.get("orahako.profile")).toMatchObject({
       appName: appIdentity.name,
       appVersion: defaultCompositionSource.appVersion,
-      repoUrl: "https://github.com/Youwenqwq/orahako",
+      repoUrl: "https://github.com/houzijun3/orahako-hmos",
     })
     expect(configs.get("orahako.auth-ui")).toEqual({ defaultLanding: "overview" })
     expect(configs.get("orahako.schedule")).toEqual({

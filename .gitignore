@@ -142,3 +142,6 @@ website/.edgeone/
 /Could
 /Failed
 /Toolchain
+
+# Generated offline dependency license catalog
+/public/generated/

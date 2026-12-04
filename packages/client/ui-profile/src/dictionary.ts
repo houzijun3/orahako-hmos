@@ -2,6 +2,22 @@ import { defineDictionary } from "@orahako/sdk"
 
 export const profileDictionary = defineDictionary({
   zh: {
+    oss: {
+      title: "开源鸣谢",
+      intro:
+        "感谢所有开源项目及贡献者。本页列出本应用声明的全部生产依赖（含传递依赖）；不同平台实际使用的模块可能不同。",
+      origin: "项目来源",
+      upstream: "原项目与页面、教务协议来源",
+      portable: "鸿蒙移植：houzijun3。保留上游版权与 GPL-3.0 许可，完整对应源码随 Release 提供。",
+      dependencies: "开源依赖",
+      search: "搜索项目或许可证",
+      loading: "正在加载离线许可…",
+      error: "无法读取离线许可",
+      retry: "重试",
+      empty: "没有匹配的项目",
+      project: "项目主页",
+      declarationOnly: "该包仅提供许可声明，请查看项目主页。",
+    },
     nav: {
       me: "我的",
     },
@@ -55,6 +71,24 @@ export const profileDictionary = defineDictionary({
     },
   },
   en: {
+    oss: {
+      title: "Open Source Acknowledgments",
+      intro:
+        "Thanks to the open source projects and contributors. This list includes all declared production dependencies and their transitive dependencies; actual modules vary by platform.",
+      origin: "Project Origins",
+      upstream: "Original project, interface and academic protocols",
+      portable:
+        "Harmony port: houzijun3. Upstream copyright and GPL-3.0 are preserved. Full corresponding source accompanies each release.",
+      dependencies: "Dependencies",
+      search: "Search projects or licenses",
+      loading: "Loading offline licenses…",
+      error: "Could not read offline licenses",
+      retry: "Retry",
+      empty: "No matching projects",
+      project: "Project Website",
+      declarationOnly:
+        "This package only ships a license declaration. Please visit its project website.",
+    },
     nav: {
       me: "Me",
     },

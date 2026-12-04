@@ -10,7 +10,7 @@ const appBuild = process.env.NEXT_PUBLIC_APP_BUILD ?? "dev"
 const basePath = process.env.NEXT_PUBLIC_APP_BASE_PATH ?? ""
 const marketUrl = ysuBundle.market.indexUrl
 const { name: appName, nameEn: appNameEn, deepLinkScheme } = appIdentity
-const repoUrl = "https://github.com/Youwenqwq/orahako"
+const repoUrl = "https://github.com/houzijun3/orahako-hmos"
 const schools = [{ id: "ysu", name: "燕山大学", nameEn: "Yanshan University" }] as const
 
 export type DeploymentTarget = "native" | "edgeone-pwa" | "harmony"
@@ -69,7 +69,7 @@ const deployment: CompositionLayer = {
         appVersion,
         appBuild,
         repoUrl,
-        repoLabel: "Youwenqwq/orahako",
+        repoLabel: "houzijun3/orahako-hmos",
         license: "GPL-3.0",
         iconUrl: `${basePath}/icon.svg`,
       },

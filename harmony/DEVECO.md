@@ -82,6 +82,7 @@ DevEco 可以在这个本地文件中保存签名配置。新的 SDK 或 product
 不在公开 Releases 上传绑定个人设备的调试 profile。
 
 创建 `hmos-v*` tag 并推送时，Harmony source release workflow 会归档该 tag 的
-完整 Git 源码、写入 SOURCE_COMMIT 与 SHA256SUMS 并发布源码 Release。
-当前没有创建发布 tag，也没有公开个人设备的调试 HAP。
+完整 Git 源码并写入 SOURCE_COMMIT 与 SHA256SUMS。
+本次通过发布脚本补齐 HAP、元数据与校验和，验证后再同步公开更新清单；具体步骤见 [发布流程](RELEASE.md)。
+公开提供未签名 HAP，由接收者使用自己的证书签名；个人设备调试 HAP 不公开。
 上游 Android/OTA 发布 workflow 保留用于上游同步，但在本仓库受 repository 条件限制。

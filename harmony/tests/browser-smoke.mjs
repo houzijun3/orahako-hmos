@@ -24,10 +24,21 @@ const capabilities = [
   { id: "native.webview", version: 1, methods: ["initSafeArea", "check"] },
   { id: "native.haptics", version: 1, methods: ["getCapabilities", "perform"] },
 ]
-await context.exposeBinding("nativeMock", async (_, message) => {
+await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
-  if (service === "app") return method === "hello" ? { bridgeVersion: 1 } : { url: "" }
+  if (service === "app") {
+    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.1", versionCode: 2 }
+    return method === "hello" ? { bridgeVersion: 1 } : { url: "" }
+  }
+  if (service === "files") {
+    if (method === "downloadHap") {
+      await page.evaluate((token) => globalThis.__orahakoReceive({ event: "files:hapProgress", data: { token, phase: "verifying", percent: 100 } }), payload.token)
+      return { verified: true }
+    }
+    if (method === "exportHap") return { saved: true }
+    if (method === "cancelHap") return { cancelled: true }
+  }
   if (service === "native") {
     if (method === "describe") return { capabilities }
     if (method === "acquire")
@@ -43,13 +54,15 @@ await context.exposeBinding("nativeMock", async (_, message) => {
     if (method === "removeItem") secure.delete(payload.key)
     return null
   }
-  if (service === "http")
+  if (service === "http") {
+    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.2", versionCode: 3, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.2-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.2", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.2/orahako-0.1.2-unsigned.hap" })).toString("base64") }
     return {
       status: 200,
       url: payload.url,
       headers: { "content-type": "application/json" },
       bodyBase64: Buffer.from("{}").toString("base64"),
     }
+  }
   throw new Error(`Unexpected bridge call ${service}/${method}`)
 })
 await context.addInitScript({
@@ -114,6 +127,40 @@ try {
     path: path.join(root, "harmony/test-results/login-mobile.png"),
     fullPage: true,
   })
+  await page.goto("https://orahako.local/?route=about")
+  await page.getByRole("button", { name: "开源鸣谢", exact: true }).waitFor()
+  assert.equal(await page.locator('a[href="https://github.com/houzijun3/orahako-hmos"]').count(), 1)
+  assert.equal(requests.includes("app/getInfo"), false, "No update check before a manual click")
+  await page.getByRole("button", { name: "检查更新", exact: true }).click()
+  await page.getByRole("button", { name: "保存 HAP", exact: true }).waitFor()
+  await page.getByRole("button", { name: "保存 HAP", exact: true }).click()
+  await page.getByText("HAP 已保存", { exact: false }).waitFor()
+  assert(requests.includes("files/downloadHap"))
+  assert(requests.includes("files/exportHap"))
+  assert(!requests.some((entry) => /install/i.test(entry)))
+  for (const width of [412, 1366]) for (const dark of [false, true]) {
+    await page.setViewportSize({ width, height: 915 })
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark)
+    await page.screenshot({ path: path.join(root, "harmony/test-results/about-" + width + "-" + dark + ".png"), fullPage: true })
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  await page.getByRole("button", { name: "开源鸣谢", exact: true }).click()
+  await page.getByRole("textbox", { name: "搜索项目或许可证" }).waitFor()
+  await page.getByText("react", { exact: true }).waitFor()
+  for (const width of [412, 1366]) for (const dark of [false, true]) {
+    await page.setViewportSize({ width, height: 915 })
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark)
+    await page.screenshot({ path: path.join(root, "harmony/test-results/oss-" + width + "-" + dark + ".png"), fullPage: false })
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  await page.getByRole("textbox", { name: "搜索项目或许可证" }).fill("react")
+  await page.setViewportSize({ width: 412, height: 915 })
+  await page.getByText("react", { exact: true }).click()
+  await page.getByRole("dialog").waitFor()
+  assert((await page.getByRole("dialog").innerText()).includes("Permission is hereby granted"))
+  await page.getByRole("dialog").getByText("Permission is hereby granted", { exact: false }).waitFor()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: path.join(root, "harmony/test-results/oss-license-mobile.png"), fullPage: false })
   await page.goto("https://orahako.local/?route=plugins")
   await page.locator('input[type="file"]').setInputFiles(
     path.join(root, "harmony/artifacts/harmony-hello-1.0.0.zip")
@@ -133,6 +180,9 @@ try {
   assert.deepEqual(errors, [])
   const report = {
     runtime: "Chromium with mocked native bridge; not a device test",
+    manualHapDownloadAndExport: "pass (mocked native transport)",
+    offlineLicenseCatalogSearchAndModal: "pass",
+    mobileDesktopLightDark: "pass",
     offlineStartup: "pass",
     onboarding: "pass",
     loginScreenAfterReload: "pass",

@@ -9,6 +9,8 @@ Modification date: 2026-12-04.
 Changes include the HarmonyOS ArkWeb/ArkTS host, native networking and
 secure storage, platform and plugin integration, build/signing scripts,
 and development, verification and source-release documentation.
+Version 0.1.1 adds manual HAP checks/download/export, current project links,
+and an offline catalog of production dependency licenses and acknowledgments.
 See the Git history and ATTRIBUTION.md for the changes and reused code.
 
 The upstream authors and contributors retain their existing copyrights.

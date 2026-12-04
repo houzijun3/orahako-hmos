@@ -1,12 +1,17 @@
 import { CapacitorUpdater } from "@capgo/capacitor-updater"
 import { toast } from "sonner"
-import { getPlatform, definePlugin, PLUGIN_API_VERSION } from "@orahako/sdk"
-import type { UpdateInfo, UpdateMirror } from "./contract"
 import {
-  HarmonyUpdateAboutSection,
-  UpdaterAboutSection,
-  type UpdaterAboutSectionProps,
-} from "./controls"
+  getPlatform,
+  getHarmonyHost,
+  harmonyCall,
+  platformFetch,
+  definePlugin,
+  PLUGIN_API_VERSION,
+} from "@orahako/sdk"
+import { HapUpdateController, type InstalledHap, type HapDownloadProgress } from "./hap"
+import { HapUpdateAboutSection, hapControls } from "./hap-controls"
+import type { UpdateInfo, UpdateMirror } from "./contract"
+import { UpdaterAboutSection, type UpdaterAboutSectionProps } from "./controls"
 import { updaterDictionary, type UpdaterDictionary } from "./dictionary"
 import { UpdaterOverlay, type UpdaterOverlayProps } from "./overlay"
 import {
@@ -101,7 +106,13 @@ export const updaterPlugin = definePlugin<
     providerIndependent: true,
     entry: "index.js",
     inject: ["slots", "i18n", "storage", "native"],
-    description: "Android APK/OTA 更新、Web PWA Service Worker 更新与连接镜像控制",
+    description: "Harmony HAP 下载、Android APK/OTA 与 Web PWA 更新",
+    hosts: [
+      "orahako.welain.com",
+      "raw.githubusercontent.com",
+      "github.com",
+      "release-assets.githubusercontent.com",
+    ],
   },
   inject: ["slots", "i18n", "storage", "native"] as const,
   configSchema: {
@@ -154,7 +165,37 @@ export const updaterPlugin = definePlugin<
     ctx.set("updater", service)
 
     if (getPlatform() === "harmony") {
-      ctx.effect(() => () => {
+      const hap = new HapUpdateController(
+        {
+          getInfo: () => harmonyCall<InstalledHap>("app", "getInfo"),
+          download: async (release, token) => {
+            await harmonyCall(
+              "files",
+              "downloadHap",
+              { token, url: release.downloadUrl, ...release.artifact },
+              { timeoutMs: 300_000 }
+            )
+          },
+          cancel: async (token) => {
+            await harmonyCall("files", "cancelHap", { token })
+          },
+          export: (token) =>
+            harmonyCall<{ saved: boolean }>(
+              "files",
+              "exportHap",
+              { token },
+              { timeoutMs: 300_000 }
+            ),
+          listen: (callback) =>
+            getHarmonyHost().addListener("files:hapProgress", (data) =>
+              callback(data as HapDownloadProgress)
+            ),
+        },
+        platformFetch
+      )
+
+      ctx.effect(() => async () => {
+        await hap.dispose()
         service.dispose()
         preferencesStore.dispose()
         runtimeStore.dispose()
@@ -162,11 +203,13 @@ export const updaterPlugin = definePlugin<
       ctx.slots.inject("about.extra", () =>
         ctx.slots.register(
           {
-            id: "harmony-update-info",
+            id: "harmony-update-download",
             slot: "about.extra",
             order: 20,
+            dictionary: updaterDictionary,
+            inject: () => hapControls(hap),
           },
-          HarmonyUpdateAboutSection
+          HapUpdateAboutSection
         )
       )
       return

@@ -12,7 +12,7 @@
     <a href="docs/UI_GUIDELINES.md">UI 规范</a> ·
     <a href="packages/core/sdk/README.md">API v1 SDK</a> ·
     <a href="packages/core/cli/README.md">插件 CLI</a> ·
-    <a href="https://github.com/Youwenqwq/orahako/releases">下载 APK</a>
+    <a href="https://github.com/houzijun3/orahako-hmos/releases">下载鸿蒙 HAP 与源码</a>
   </p>
 </div>
 
@@ -31,7 +31,9 @@ API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI�
 
 默认 composition 可提供成绩与 GPA、日程、考试与补考、学生信息、培养方案、评教、校园服务、通知、桌面小组件和扩展 Shell。功能是否出现由当前 Provider 的能力切片与 `supportedPlugins` 决定；教务运行时是可选组合。
 
-从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载最新 APK。Web 端是同一代码库的静态导出 PWA；原生端通过 Capacitor 打包，支持 OTA 热更新与外壳版本检测。应用内插件管理器可以安装市场包或可信来源的本地 ZIP。插件与应用同权，可访问凭据、会话、网络与 Native 能力，请只安装可信来源。
+鸿蒙版从 [本项目 Releases](https://github.com/houzijun3/orahako-hmos/releases) 下载未签名 HAP 与对应完整源码，使用自己的开发者证书签名后安装。构建、签名及功能边界见 [鸿蒙移植说明](harmony/README.md)。应用内手动检查更新后会自动下载新版 HAP，并提供保存，不调用安装器。
+
+上游 Android 版仍可从 [原项目 Releases](https://github.com/Youwenqwq/orahako/releases) 获取 APK。Web 端是同一代码库的静态导出 PWA；原生端通过 Capacitor 打包，支持 OTA 热更新与外壳版本检测。应用内插件管理器可以安装市场包或可信来源的本地 ZIP。插件与应用同权，可访问凭据、会话、网络与 Native 能力，请只安装可信来源。
 
 外部插件源码维护于 [`Youwenqwq/orahako-plugins`](https://github.com/Youwenqwq/orahako-plugins)。[`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 的 `main` 分支合并后自动将紧凑 schema-v1 索引同步到 EdgeOne KV；客户端优先读取 `https://orahako.welain.com/api/plugins`，失败时回退 Registry 的 GitHub Raw。ZIP 仍由索引 `zipUrl` 指向的 Registry GitHub Raw 承载，不复制到 EdgeOne。`/api/plugins` 复用 `STATS_KV`，Registry 同步使用独立 `REGISTRY_TOKEN` 鉴权。
 

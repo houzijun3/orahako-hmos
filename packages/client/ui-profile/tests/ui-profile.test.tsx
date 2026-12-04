@@ -426,7 +426,7 @@ describe("@orahako/ui-profile", () => {
     })
     expect(router.current.getSnapshot().href).toBe("/?plugin=orahako.profile&page=about")
     expect(dom.container.textContent).toContain("ABOUT_EXTRA_ROW")
-    expect(dom.container.textContent).toContain("Youwenqwq/orahako")
+    expect(dom.container.textContent).toContain("houzijun3/orahako-hmos")
 
     const versionBtn = dom.container.findByAttr("data-about-version-trigger")
     expect(versionBtn).toBeDefined()

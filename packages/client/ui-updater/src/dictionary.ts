@@ -2,6 +2,23 @@ import { defineDictionary } from "@orahako/sdk"
 
 export const updaterDictionary = defineDictionary({
   zh: {
+    hap: {
+      idle: "点击检查后自动下载新版 HAP",
+      checking: "正在检查更新…",
+      "no-release": "暂无可下载的鸿蒙版本",
+      "up-to-date": "已是最新鸿蒙版本",
+      downloading: "正在下载 HAP…",
+      verifying: "正在校验 HAP…",
+      downloaded: "HAP 已校验，可以保存",
+      saving: "请选择保存位置",
+      saved: "HAP 已保存",
+      cancelled: "已取消",
+      error: "检查或下载失败，请重试",
+      unsignedHint:
+        "下载的是未签名 HAP，需要使用自己的开发者证书签名后自行安装。应用只负责下载和保存。",
+      save: "保存 HAP",
+      exportError: "保存失败，请重新选择保存位置",
+    },
     offlineReady: "该应用已可离线使用",
     checking: "正在检查更新...",
     available: "发现新版本 v{version}",
@@ -57,6 +74,23 @@ export const updaterDictionary = defineDictionary({
     installAppIosStep3: "确认添加",
   },
   en: {
+    hap: {
+      idle: "Check to download a newer HAP",
+      checking: "Checking for updates…",
+      "no-release": "No Harmony release available",
+      "up-to-date": "Harmony app is up to date",
+      downloading: "Downloading HAP…",
+      verifying: "Verifying HAP…",
+      downloaded: "HAP verified and ready to save",
+      saving: "Choose where to save the HAP",
+      saved: "HAP saved",
+      cancelled: "Cancelled",
+      error: "Check or download failed. Please retry.",
+      unsignedHint:
+        "This HAP is unsigned. Sign it with your own developer certificate and install it yourself. The app only downloads and saves the file.",
+      save: "Save HAP",
+      exportError: "Could not save. Please choose a location again.",
+    },
     offlineReady: "This app is ready for offline use",
     checking: "Checking for updates...",
     available: "New version v{version} available",
