@@ -19,14 +19,18 @@ function licenseFiles(directory, relative = "") {
 export function generateNotices() {
   const localPnpm = path.join(root, "harmony/.tools/web/node_modules/pnpm/bin/pnpm.mjs")
   const output = fs.existsSync(localPnpm)
-    ? execFileSync(process.execPath, [localPnpm, "licenses", "list", "--prod", "--json"], {
-        cwd: root,
-        encoding: "utf8",
-        maxBuffer: 20 * 1024 * 1024,
-      })
+    ? execFileSync(
+        process.execPath,
+        [localPnpm, "licenses", "list", "--prod", "--json", "--lockfile-dir", "harmony/toolchain"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          maxBuffer: 20 * 1024 * 1024,
+        }
+      )
     : execFileSync(
         process.platform === "win32" ? "pnpm.cmd" : "pnpm",
-        ["licenses", "list", "--prod", "--json"],
+        ["licenses", "list", "--prod", "--json", "--lockfile-dir", "harmony/toolchain"],
         {
           cwd: root,
           encoding: "utf8",
