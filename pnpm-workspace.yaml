@@ -7,3 +7,7 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   msw: false
+
+# Reviewed, locked interpreter used by Harmony where eval/WASM is disallowed.
+minimumReleaseAgeExclude:
+  - "@cfworker/json-schema@4.1.8"
