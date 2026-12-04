@@ -88,3 +88,23 @@ Windows PowerShell 5.1 下本地签名脚本执行成功，官方 SDK 验签和 
 
 最终 unsigned HAP 大小与 SHA-256 以 Release 的 harmony-update.json / SHA256SUMS 为准。
 本机签名验收材料仅保存在被忽略的 test-results 与 artifacts 目录，不随公开源码发布。
+
+## 0.1.1 公开发布与设备恢复补记
+
+2026-12-04，已将实现推送至 houzijun3/orahako-hmos 的 main 与 codex/harmonyos7-port。
+公开预发布 hmos-v0.1.1 固定对应源码 8c91d778c5587639221094674d35bd713621a4d8；
+后续验收文档提交不改变已发布标签和附件。
+
+- GitHub Actions 47330281799 的质量检查与 Harmony Web 构建通过。
+- 发布的未签名 HAP、对应源码、提交标识、更新元数据和校验文件已核对。
+  电脑端匿名访问公开更新清单、下载公开 HAP，并校验长度与 SHA-256 通过。
+  此结果不代表手机 request.agent 下载与系统文件选择器已验收。
+- 手机连接正常，但锁屏状态阻止启动应用；未执行发布后的真机下载/保存验收，
+  也未在该版本重新验证账号登录、课表与成绩。此前业务验收对应 0.1.0。
+- 已通过 hdc install -r 覆盖安装最终 0.1.1/code2 本地签名包，保留原应用数据。
+  设备报告首次安装时间未变、更新时间已刷新。最终生产源码未开启 ArkWeb 调试；
+  临时调试进程已停止，tcp:9223 转发已删除。锁屏期间未验证最终包的前台启动。
+
+恢复包为 artifacts/orahako-0.15.0-canary.11-harmony-0.1.1-signed.hap，5,501,907 字节，
+SHA-256 为 e9d2d75e35eef6c83916eb4cec90ecec93db5fe55178f9d771173369c6524235。
+该个人调试签名包仅在本机保留，未上传 GitHub。
