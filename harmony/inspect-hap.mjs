@@ -44,6 +44,9 @@ assert.deepEqual(
   fileNames(webRoot).sort(),
   "HAP web assets must exactly match the current export, without stale chunks"
 )
+for (const name of keys.filter((name) => name.startsWith("resources/rawfile/web/"))) {
+  assert(Buffer.from(files[name]).equals(fs.readFileSync(path.join(webRoot, name.slice(22)))), "Stale packaged bytes: " + name)
+}
 const report = {
   artifact: path.basename(file),
   sha256: createHash("sha256").update(bytes).digest("hex"),

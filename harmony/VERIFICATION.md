@@ -86,6 +86,5 @@ Windows PowerShell 5.1 下本地签名脚本执行成功，官方 SDK 验签和 
 - 真机调试使用隔离编译副本临时开启 ArkWeb 远程调试；公开 HAP 的源码没有开启此能力。
   公开文件的真实下载、校验及系统保存需在 Release 发布后补验，不能以模拟结果代替。
 
-本版 unsigned HAP：5,462,623 字节，SHA-256：
-97a51c3525fb7a582c6650c61b428f6fd3ad3c0aed3256081e48cecaf9649df7。
+最终 unsigned HAP 大小与 SHA-256 以 Release 的 harmony-update.json / SHA256SUMS 为准。
 本机签名验收材料仅保存在被忽略的 test-results 与 artifacts 目录，不随公开源码发布。
