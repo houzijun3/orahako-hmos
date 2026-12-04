@@ -1,6 +1,6 @@
 import {
   definePlugin,
-  isCapacitor,
+  isNativePlatform,
   PLUGIN_API_VERSION,
   type ObservableSource,
   type PluginConfig,
@@ -135,7 +135,7 @@ export const activationPlugin = definePlugin({
     ctx.on("http/request", async (req) => {
       // The credential only authenticates the EdgeOne Web proxy. Native builds
       // use CapacitorHttp directly and must never forward it to upstream hosts.
-      if (isCapacitor()) return undefined
+      if (isNativePlatform()) return undefined
       await hydrationBarrier.wait()
       const token = storeInstance.source.getSnapshot().token
       if (!token || token.length === 0) return undefined
@@ -171,7 +171,7 @@ export const activationPlugin = definePlugin({
           store: storeInstance,
           inject: (): ActivationGateInject => ({
             required,
-            isNative: isCapacitor(),
+            isNative: isNativePlatform(),
             verifyToken: (token) => verifyActivationToken(verifyEndpoint, token),
             hooks: {
               hydrated: storeInstance.hydrated,

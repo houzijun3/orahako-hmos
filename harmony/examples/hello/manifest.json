@@ -1,0 +1,11 @@
+{
+  "id": "org.example.harmony-hello",
+  "name": "Harmony 插件验证",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "kind": "feature",
+  "entry": "dist/index.js",
+  "platforms": ["harmony"],
+  "inject": ["ui"],
+  "providerIndependent": true
+}

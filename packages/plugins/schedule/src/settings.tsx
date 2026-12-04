@@ -1,3 +1,4 @@
+import { loadPlatformAppAdapter } from "@orahako/sdk"
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react"
 import { toast } from "sonner"
 import {
@@ -564,8 +565,8 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", onReturnToApp)
     }
-    void import("@capacitor/app")
-      .then(({ App }) =>
+    void loadPlatformAppAdapter()
+      .then((App) =>
         App.addListener("appStateChange", ({ isActive }) => {
           if (isActive) refreshExactAlarm()
         })

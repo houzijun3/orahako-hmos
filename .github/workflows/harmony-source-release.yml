@@ -1,0 +1,28 @@
+name: Harmony source release
+
+on:
+  push:
+    tags: ['hmos-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  source:
+    if: github.repository == 'houzijun3/orahako-hmos'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Package exact corresponding source
+        run: |
+          mkdir release
+          git archive --format=zip --prefix=orahako-hmos/ -o release/orahako-hmos-source.zip HEAD
+          git rev-parse HEAD > release/SOURCE_COMMIT.txt
+          (cd release && sha256sum orahako-hmos-source.zip SOURCE_COMMIT.txt > SHA256SUMS)
+      - name: Publish source for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --verify-tag release/orahako-hmos-source.zip release/SOURCE_COMMIT.txt release/SHA256SUMS \
+            --title "$TAG" --notes "Corresponding source for this exact tag, with the upstream GPL-3.0 license and build instructions. Signed HAP distribution is managed separately."

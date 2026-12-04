@@ -181,8 +181,9 @@ function moduleReference(node: ts.Node, checker: ts.TypeChecker): ModuleReferenc
 }
 
 function containingPackage(file: string, packages: PackageInfo[]) {
+  const absolute = path.resolve(file)
   return packages.find(
-    ({ directory }) => file === directory || file.startsWith(directory + path.sep)
+    ({ directory }) => absolute === directory || absolute.startsWith(directory + path.sep)
   )
 }
 
@@ -381,7 +382,9 @@ function verifySource(
   if (
     pkg.group === "plugins" &&
     businessFeatures[pkg.folder] &&
-    /^src[\/]index\.tsx?$/.test(path.relative(pkg.directory, source.fileName))
+    /^src\/index\.tsx?$/.test(
+      path.relative(pkg.directory, source.fileName).split(path.sep).join("/")
+    )
   ) {
     verifyFeatureExports(source, pkg.folder, report)
   }

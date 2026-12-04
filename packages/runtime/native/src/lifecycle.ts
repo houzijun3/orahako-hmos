@@ -1,3 +1,4 @@
+import { loadPlatformAppAdapter } from "@orahako/sdk"
 import {
   definePlugin,
   isCurrentNotificationDestination,
@@ -159,7 +160,7 @@ export function attachDeepLinkListener(options: DeepLinkListenerOptions): () => 
   // plain wrapper so Promise assimilation never calls that method and stalls.
   const loadAdapter = options.appAdapter
     ? Promise.resolve({ app: options.appAdapter })
-    : import("@capacitor/app").then(({ App }) => ({ app: App }))
+    : loadPlatformAppAdapter().then((app) => ({ app }))
 
   void loadAdapter
     .then(async ({ app }) => {

@@ -1,7 +1,7 @@
 import { Puzzle } from "lucide-react"
 import {
   definePlugin,
-  isCapacitor,
+  getPlatform,
   PLUGIN_API_VERSION,
   type MarketplaceIndex,
   type ObservableSource,
@@ -219,7 +219,7 @@ export const pluginManagerPlugin = definePlugin({
             },
             setActiveTab: controller.setActiveTab,
             isSafeMode: () => ctx.packageRuntime.safeMode?.() ?? false,
-            getPlatform: () => (isCapacitor() ? "android" : "web"),
+            getPlatform: () => getPlatform(),
             registerPullRefresh: (handler) => {
               pullRefreshHandler = handler
             },
@@ -266,7 +266,7 @@ export const pluginManagerPlugin = definePlugin({
           getAppVersion: () => ctx.packageRuntime.appVersion?.() ?? "0.0.0",
           getNativeCapabilities: () => ctx.packageRuntime.nativeCapabilities(),
           getLoadErrors: () => ctx.packageRuntime.loadErrors?.() ?? EMPTY_LOAD_ERRORS,
-          getPlatform: () => (isCapacitor() ? "android" : "web"),
+          getPlatform: () => getPlatform(),
           openPluginDetail: (id: string) => {
             ctx.router.push({ route: "plugin-detail", params: { id } })
           },

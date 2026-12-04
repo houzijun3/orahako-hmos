@@ -1,5 +1,10 @@
 import { SecureStorage } from "@aparajita/capacitor-secure-storage"
-import { isCapacitor, type PluginKeyValueStorage } from "@orahako/sdk"
+import {
+  getPlatform,
+  harmonyCall,
+  isNativePlatform,
+  type PluginKeyValueStorage,
+} from "@orahako/sdk"
 
 export interface WebStorageLike {
   getItem(key: string): string | null
@@ -94,8 +99,17 @@ function createCapacitorSecureBackend(): PluginKeyValueStorage {
 export function createSecureStorageAdapter(
   options: SecureStorageAdapterOptions = {}
 ): PluginKeyValueStorage {
-  const checkNative = options.isNative ?? isCapacitor
-  const nativeBackend = options.nativeBackend ?? createCapacitorSecureBackend()
+  const checkNative = options.isNative ?? isNativePlatform
+  const nativeBackend =
+    options.nativeBackend ??
+    (getPlatform() === "harmony"
+      ? {
+          getItem: (key: string) => harmonyCall<string | null>("secure", "getItem", { key }),
+          setItem: (key: string, value: string) =>
+            harmonyCall<void>("secure", "setItem", { key, value }),
+          removeItem: (key: string) => harmonyCall<void>("secure", "removeItem", { key }),
+        }
+      : createCapacitorSecureBackend())
   const webFallback = options.webFallback ?? createLocalStorageAdapter()
 
   return {

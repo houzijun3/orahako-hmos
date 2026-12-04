@@ -18,6 +18,12 @@ const eslintConfig = defineConfig([
     "android/app/src/main/assets/public/**",
     // Separate project
     "website/**",
+    "harmony/app/**",
+    "harmony/.tools/**",
+    "harmony/artifacts/**",
+    "harmony/test-results/**",
+    "harmony/toolchain/**",
+    ".cache/**",
 	// Configs
 	".edgeone/**",
 	"docs/**",

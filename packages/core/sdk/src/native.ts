@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core"
 import type { ObservableSource } from "./observable"
+import { getHarmonyHost, getPlatform, harmonyCall } from "./platform"
 
 export interface NativeCapabilityDescriptor {
   readonly id: string
@@ -497,9 +498,30 @@ const webImplementation: OrahakoNativePlugin = {
   },
 }
 
-export const NativeCompanion = registerPlugin<OrahakoNativePlugin>("OrahakoNative", {
+const capacitorCompanion = registerPlugin<OrahakoNativePlugin>("OrahakoNative", {
   web: () => Promise.resolve(webImplementation),
 })
+
+export const NativeCompanion: OrahakoNativePlugin = {
+  describe: () =>
+    getPlatform() === "harmony" ? harmonyCall("native", "describe") : capacitorCompanion.describe(),
+  acquire: (options) =>
+    getPlatform() === "harmony"
+      ? harmonyCall("native", "acquire", { ...options })
+      : capacitorCompanion.acquire(options),
+  release: (options) =>
+    getPlatform() === "harmony"
+      ? harmonyCall("native", "release", { ...options })
+      : capacitorCompanion.release(options),
+  invoke: <T>(options: { id: string; method: string; payload?: Record<string, unknown> }) =>
+    getPlatform() === "harmony"
+      ? harmonyCall<T>("native", "invoke", { ...options })
+      : capacitorCompanion.invoke<T>(options),
+  addListener: (eventName, listener) =>
+    getPlatform() === "harmony"
+      ? getHarmonyHost().addListener(eventName, (data) => listener(data as NativeCapabilityEvent))
+      : capacitorCompanion.addListener(eventName, listener),
+}
 
 let cachedDescriptors: NativeCapabilityDescriptor[] = []
 let describePromise: Promise<readonly NativeCapabilityDescriptor[]> | null = null

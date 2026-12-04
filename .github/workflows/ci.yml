@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'codex/**']
 
 permissions:
   contents: read
@@ -30,23 +30,32 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: harmony/toolchain/pnpm-lock.yaml
 
       - name: Install pnpm dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --lockfile-dir harmony/toolchain --ignore-scripts
 
       - name: Check formatting, lint, types, tests, and architecture
         run: |
-          pnpm run format:check
-          pnpm run lint
-          pnpm run typecheck
-          pnpm run test
-          pnpm run verify-architecture
+          node node_modules/prettier/bin/prettier.cjs --check '**/*.{ts,tsx}'
+          node node_modules/eslint/bin/eslint.js
+          node node_modules/next/dist/bin/next typegen
+          node node_modules/typescript/bin/tsc --noEmit
+          node node_modules/typescript/bin/tsc -p tsconfig.base.json --noEmit
+          node node_modules/vitest/vitest.mjs run --maxWorkers=2
+          node scripts/verify-architecture.ts
+          node --test harmony/tests/bootstrap.test.mjs harmony/tests/native-host.test.mjs
 
-      - name: Build web app
-        run: pnpm run build
+      - name: Build Harmony web resources
+        env:
+          APP_DEPLOYMENT: harmony
+          APP_BASE_PATH: ''
+        run: |
+          node node_modules/next/dist/bin/next build
+          node harmony/prepare-app.mjs
 
   build:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.repository == 'Youwenqwq/orahako' && github.event_name == 'workflow_dispatch'
     name: Build Web & Signed Android APK
     runs-on: ubuntu-latest
 
@@ -62,6 +71,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: harmony/toolchain/pnpm-lock.yaml
 
       - name: Setup Java 21
         uses: actions/setup-java@v6
@@ -73,7 +83,7 @@ jobs:
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Install pnpm dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --lockfile-dir harmony/toolchain --ignore-scripts
 
       - name: Typecheck and unit tests
         run: |

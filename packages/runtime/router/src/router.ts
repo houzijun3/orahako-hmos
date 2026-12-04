@@ -1,9 +1,10 @@
+import { loadPlatformAppAdapter } from "@orahako/sdk"
 import type { Context } from "@cordisjs/core"
 import {
   createObservableSource,
   definePlugin,
   formatRouteHref,
-  isCapacitor,
+  isNativePlatform,
   parseRouteLocation,
   PLUGIN_API_VERSION,
   PLUGIN_SERVICE_SCOPE,
@@ -229,9 +230,9 @@ export class PluginRouter implements PluginRouterService, ScopedPluginService<Pl
     if (options.hardwareBack !== null) {
       if (options.hardwareBack) {
         this.attachHardwareBack(options.hardwareBack)
-      } else if (isCapacitor()) {
-        void import("@capacitor/app")
-          .then(({ App }) => {
+      } else if (isNativePlatform()) {
+        void loadPlatformAppAdapter()
+          .then((App) => {
             if (!this.disposed) {
               this.attachHardwareBack(App)
             }

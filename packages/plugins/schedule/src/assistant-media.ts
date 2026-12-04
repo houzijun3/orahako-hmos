@@ -1,5 +1,5 @@
 import {
-  isCapacitor,
+  isNativePlatform,
   LocalMediaController,
   type LocalMediaNativeFs,
   type ObservableSource,
@@ -20,7 +20,7 @@ export class AssistantMediaController {
     this.controller = new LocalMediaController({
       dbName: DB_NAME,
       fileKey: ASSISTANT_KEY,
-      isNative: isCapacitor,
+      isNative: isNativePlatform,
       nativeFs,
     })
     this.urlSource = this.controller.urlSource

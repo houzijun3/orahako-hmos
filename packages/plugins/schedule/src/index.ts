@@ -1,3 +1,4 @@
+import { platformFetch } from "@orahako/sdk"
 import { BookOpen, Calendar, Clock, LayoutGrid } from "lucide-react"
 import {
   getSlice,
@@ -837,7 +838,7 @@ export const schedulePlugin = definePlugin({
         ): Promise<{ readonly readToken: string; readonly count: number }> => {
           const current = settingsStore.source.getSnapshot()
           if (rotate && current.webcalReadToken && current.webcalWriteToken) {
-            await fetch(calendarFeedEndpoint, {
+            await platformFetch(calendarFeedEndpoint, {
               method: "DELETE",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -851,7 +852,7 @@ export const schedulePlugin = definePlugin({
           const writeToken =
             !rotate && current.webcalWriteToken ? current.webcalWriteToken : generateWebcalToken()
 
-          const response = await fetch(calendarFeedEndpoint, {
+          const response = await platformFetch(calendarFeedEndpoint, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ readToken, writeToken, ics }),
@@ -874,7 +875,7 @@ export const schedulePlugin = definePlugin({
       ? async (): Promise<void> => {
           const current = settingsStore.source.getSnapshot()
           if (current.webcalReadToken && current.webcalWriteToken) {
-            await fetch(calendarFeedEndpoint, {
+            await platformFetch(calendarFeedEndpoint, {
               method: "DELETE",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -901,7 +902,7 @@ export const schedulePlugin = definePlugin({
             const shareId = generateWebcalToken()
             const writeToken = generateWebcalToken()
 
-            const response = await fetch(shareApiEndpoint, {
+            const response = await platformFetch(shareApiEndpoint, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ shareId, writeToken, ttlSeconds, payload }),
@@ -937,7 +938,7 @@ export const schedulePlugin = definePlugin({
             const list = Array.isArray(current.sharedLinks) ? current.sharedLinks : []
             const target = list.find((item) => item.shareId === shareId)
             if (target && target.expiresAt > Date.now()) {
-              await fetch(shareApiEndpoint, {
+              await platformFetch(shareApiEndpoint, {
                 method: "DELETE",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -992,6 +993,7 @@ export const schedulePlugin = definePlugin({
           refreshSources: () => registry.refreshAll(),
           mobileBridge,
           isNative: () => native.isNative,
+          hasWidgets: () => native.capabilities.has(WIDGETS_GENERIC_CAPABILITY),
           assistantSrc: widgetAssistantSrc,
           setCompactMode: (compact) => settingsStore.actions.setCompactMode(compact),
           setWidgetAssistantHidden: (hidden) =>
@@ -1001,7 +1003,9 @@ export const schedulePlugin = definePlugin({
           requestPinScheduleWidget: () => widgets.requestPin("schedule"),
           widgetsSettingsHref,
           openWidgetsSettings,
-          openNotificationsSettings,
+          ...(native.capabilities.has(NOTIFICATIONS_CORE_CAPABILITY)
+            ? { openNotificationsSettings }
+            : {}),
           exportIcsFile,
           calendarFeedEndpoint,
           publishWebcalFeed,
@@ -1026,7 +1030,7 @@ export const schedulePlugin = definePlugin({
           setShareIncludeExams: (include: boolean) =>
             settingsStore.actions.setShareIncludeExams(include),
           setShareTtlDays: (days: number) => settingsStore.actions.setShareTtlDays(days),
-          ...(controller
+          ...(controller && native.capabilities.has(CALENDAR_SYNC_CAPABILITY)
             ? {
                 toggleCalendarSync: (enabled: boolean) =>
                   controller.setCalendarSyncEnabled(enabled),
@@ -1111,7 +1115,7 @@ export const schedulePlugin = definePlugin({
       TodayCoursesWidget
     )
 
-    if (native.isNative) {
+    if (native.isNative && native.capabilities.has(WIDGETS_GENERIC_CAPABILITY)) {
       settings.registerCategory(
         {
           id: "widgets",
@@ -1157,7 +1161,7 @@ export const schedulePlugin = definePlugin({
       )
     )
 
-    if (native.isNative) {
+    if (native.isNative && native.capabilities.has(WIDGETS_GENERIC_CAPABILITY)) {
       slots.inject("settings.widgets", () =>
         slots.register(
           {
@@ -1181,7 +1185,12 @@ export const schedulePlugin = definePlugin({
       )
     }
 
-    if (controller) {
+    if (
+      controller &&
+      (!native.isNative ||
+        native.capabilities.has(REMINDERS_CLASSES_CAPABILITY) ||
+        native.capabilities.has(CALENDAR_SYNC_CAPABILITY))
+    ) {
       const checkExactAlarmPermission = () => controller.checkExactAlarmPermission()
 
       slots.inject("settings.notifications.reminders", () =>

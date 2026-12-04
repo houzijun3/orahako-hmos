@@ -1,7 +1,8 @@
 import semver from "semver"
 import { isDeclaredHostArray, PLUGIN_API_VERSION, type PluginFormFactor } from "./manifest"
+import { platformFetch, type PluginPlatform } from "./platform"
 
-export type PluginPlatform = "web" | "android"
+export type { PluginPlatform } from "./platform"
 export type MarketplacePluginTrust = "verified" | "unreviewed"
 
 export interface MarketplacePluginWithdrawn {
@@ -197,7 +198,7 @@ export async function loadPluginMarket(
   let lastError: unknown
   for (const candidateUrl of candidates) {
     try {
-      const response = await fetch(candidateUrl, { cache: "no-store" })
+      const response = await platformFetch(candidateUrl, { cache: "no-store" })
       if (!response.ok) throw new Error(`Plugin market returned HTTP ${response.status}`)
       const index = validateMarketplaceIndex(await response.json())
       if (cache) {
@@ -235,7 +236,7 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 function isPlatform(value: unknown): value is PluginPlatform {
-  return value === "web" || value === "android"
+  return value === "web" || value === "android" || value === "harmony"
 }
 
 function isFormFactor(value: unknown): value is PluginFormFactor {

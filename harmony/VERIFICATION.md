@@ -1,0 +1,68 @@
+# 验证记录（2026-12-04）
+
+交付基础为 `0.15.0-canary.11`，Harmony HAP `0.1.0`，包名 `me.uwen.orahako`。
+
+| 检查 | 结果与边界 |
+| --- | --- |
+| 冻结依赖安装 | 随附 toolchain lockfile，pnpm 12.26.0，`--ignore-scripts`，通过 |
+| 全部 Vitest | **564 / 564 通过**，包含平台、ZIP 安装恢复、配置解释器、安全存储回归 |
+| 桥接与 ArkTS 服务契约 | **7 / 7 通过**；VM/模拟 RCP 和 Vault，不是系统 HUKS 真机测试 |
+| 类型检查 | Next typegen、应用 tsc、packages tsc 通过 |
+| 架构 | 48 个 API v1 包通过 |
+| ESLint | 0 错误；插件管理页已有 1 个 useEffect 依赖警告 |
+| Prettier | 仓库 TS/TSX 只读检查通过 |
+| Next 静态导出 | Harmony deployment、根 base path，成功 |
+| 原生 HAP | DevEco 26.0.1.450 / SDK 26.0.1.130 / API 26，ArkTS 编译与 HAP 打包成功 |
+| HAP 内容 | ABC、根入口、文档起始桥、固定 Web 资源齐全；资源清单与本次导出完全一致；包名正确 |
+| 离线浏览器回归 | Chromium + 模拟原生桥；禁止外部浏览器请求；首次引导、登录页、刷新恢复通过 |
+| 外部插件实际执行 | 浏览器导入真实 ZIP、Blob ESM 执行、刷新后恢复通过；手机和桌面截图已检查 |
+| 原生网络专项 | 模拟 RCP：空体 302、多 Set-Cookie、二进制、取消通过；既有 CookieJar/重定向测试通过 |
+| Android Gradle | 已尝试 verifyNativeComposition/testDebugUnitTest；Gradle 8.14.4 分发下载超时，**未执行成功** |
+| Harmony 真机连接 | hdc 成功连接；设备报告 OpenHarmony-7.0.0.111、API 26，型号 KLE-AL00U |
+| 签名/安装/运行 | 调试签名完成；官方 hap-sign-tool verify-app / codesign 校验通过；设备已安装并启动 |
+| 真实账号登录/课表/成绩 | 用户在手机完成并明确确认均成功；MFA 是否触发未单独记录 |
+| 强制结束进程后恢复 | hdc force-stop 后新进程启动，自动恢复已登录总览、课表与考试数据；原生教务请求返回 302/200 |
+
+浏览器测试遇到并修复了 CSP 阻止动态 JSON Schema 编译，以及外部页面恢复前登录门禁误跳转。
+CSP 保持不允许 eval/WASM；使用纯 JS lexer 和 draft-07 解释器解决。
+浏览器测试等待宿主完成正常启动标记后再刷新，避免连续快速重载触发既有安全模式。
+成绩抽卡测试补齐了懒加载模块的 React act 边界；没有改变成绩业务行为。
+
+原生构建仍有可抛异常、可选系统能力等 ArkTS 编译警告，以及资源重名警告。
+构建成功不证明系统运行时能力、文件选择授权或 RCP 实际 Cookie 响应行为。
+后台提醒、系统日历同步和桌面卡片尚未实现，也不计入通过项。
+
+`test-results/tests.json`、`browser-smoke.json`、构建日志及截图保存在本地。
+最终 HAP 的大小、SHA-256、资源数量见 `artifacts/hap-inspection.json`；
+源码归档的大小和 SHA-256 见 `artifacts/source-inspection.json`。
+签名后需另记录签名包 SHA-256 和真机验收结果，不能沿用未签名包的结论。
+
+## 真机验收补记
+
+2026-12-04，KLE-AL00U / HarmonyOS 7.0.0.111 / API 26。
+用户确认登录、课表、成绩查询均成功。强制结束进程后无需重新输入账号，
+应用恢复已登录页面并重新发起教务网络请求；HUKS 加密存储和原生网络在此核心流程中已实际使用。
+空 302、多 Set-Cookie 的全部边界仍以契约测试为依据，未在真机逐项注入异常响应。
+日志中有一次 native/invoke code=0 警告；未阻断上述流程，尚未定位具体能力。
+
+首次通过真机验收的签名包现归档于
+`artifacts/device-tested/orahako-0.15.0-canary.11-harmony-0.1.0-signed.hap`，4,462,755 字节。
+SHA-256：`e8a99557987a0f01ebcfb42478c7ab8eec0a0219944fe0cfd6814556a44b868d`。
+本次使用小白调试助手已登录开发者账号，为 me.uwen.orahako 创建独立调试 profile，
+使用该账号的开发证书签名；没有复用旧应用的 profile。
+签名凭据保留在既有签名工具配置目录；工作区的 signing/local.json 只引用本机路径。
+验签导出的证书链和 profile、真机截图和日志均被 Git 忽略。
+文件导入/导出、异常登录竞态、后台能力与外部插件真机测试仍待分别验收。
+
+后续开发入口见 [DevEco 工作流](DEVECO.md)。
+
+## 英文路径工作区重建
+
+主工作区为 `E:/DevEcoProjects/orahako`，原生工程在 `harmony/app` 直接编译。
+迁移后冻结安装、564 项单元测试、7 项桥接契约、类型、格式、lint、架构检查及 HAP 构建通过。
+Windows PowerShell 5.1 下本地签名脚本执行成功，官方 SDK 验签和 HAP 资源检查通过。
+
+重建未签名包 SHA-256：`8462775ef490591d22747d1a6283c69d12bbf927c3ad461a606dbb0abca043af`。
+重建签名包 SHA-256：`334cdee18e39ed59f384404654cd02305628827a7e7763315d23ae7f83eb20cd`。
+新包尚未重新安装；上述真机业务结果对应首次验收包，不能据此认定重建包已完成真机复测。
+所有 HAP 及含个人数据的验收材料仅保留在本地。

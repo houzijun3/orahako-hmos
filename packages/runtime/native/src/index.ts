@@ -1,7 +1,7 @@
 import {
   createWidgetService,
   definePlugin,
-  isCapacitor,
+  isNativePlatform,
   loadNativeCapabilities,
   nativeCapabilities,
   PLUGIN_API_VERSION,
@@ -53,7 +53,7 @@ function encodeBytesToBase64(bytes: Uint8Array): string {
 }
 
 export function createNativeService(options: NativeServiceOptions = {}): PluginNativeService {
-  const checkNative = options.isNative ?? isCapacitor
+  const checkNative = options.isNative ?? isNativePlatform
   const capabilities = options.capabilities ?? nativeCapabilities
   const ensureLoaded = options.loadCapabilities ?? loadNativeCapabilities
 

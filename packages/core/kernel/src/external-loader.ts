@@ -1,5 +1,10 @@
 import type { Import as LexerImport } from "es-module-lexer"
-import { PLATFORM_MODULES, type AnyDefinedPlugin, type PluginManifest } from "@orahako/sdk"
+import {
+  getPlatform,
+  PLATFORM_MODULES,
+  type AnyDefinedPlugin,
+  type PluginManifest,
+} from "@orahako/sdk"
 import type { PluginPackage, PluginPackageFile } from "./plugin-package"
 import { PLUGIN_MANIFEST_PATH } from "./plugin-package"
 import {
@@ -158,7 +163,9 @@ let lexerModulePromise: Promise<typeof import("es-module-lexer")> | undefined
 
 async function loadLexer(): Promise<typeof import("es-module-lexer")> {
   if (!lexerModulePromise) {
-    lexerModulePromise = import("es-module-lexer")
+    lexerModulePromise = (
+      getPlatform() === "harmony" ? import("es-module-lexer/js") : import("es-module-lexer")
+    )
       .then(async (mod) => {
         await mod.init()
         return mod

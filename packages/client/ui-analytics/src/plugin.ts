@@ -1,7 +1,7 @@
 import {
   createObservableSource,
   definePlugin,
-  isCapacitor,
+  getPlatform,
   PLUGIN_API_VERSION,
   type PluginConfig,
 } from "@orahako/sdk"
@@ -54,7 +54,7 @@ export function buildLaunchAnalyticsPayload(
   return {
     app: input.appId,
     version: input.appVersion,
-    platform: isCapacitor() ? "android" : "web",
+    platform: getPlatform(),
     viewport,
     screen,
     ua,

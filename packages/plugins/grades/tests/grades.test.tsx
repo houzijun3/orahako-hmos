@@ -964,6 +964,11 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
     await act(async () => {
       queryService.invalidate({ feature: "grades" })
     })
+    // The modal is code split. Flush the lazy import within React's act boundary
+    // before asserting its rendered content in the miniature DOM.
+    await act(async () => {
+      await vi.dynamicImportSettled()
+    })
     await vi.waitFor(() => {
       expect(dom.bodyEl.textContent).toContain("新成绩出炉!")
       expect(dom.bodyEl.textContent).toContain("1 门课程发布了成绩")

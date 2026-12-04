@@ -8,6 +8,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@cfworker/json-schema": "4.1.8",
     "@orahako/sdk": "workspace:*",
     "ajv": "^8.20.0",
     "es-module-lexer": "^3.0.5",

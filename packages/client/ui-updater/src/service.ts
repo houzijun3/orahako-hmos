@@ -4,6 +4,8 @@ import { clean, compare, gt, prerelease, valid } from "semver"
 import {
   invokeNativeCapability,
   isCapacitor,
+  getPlatform,
+  platformFetch,
   onNativeCapabilityEvent,
   type PluginKeyValueStorage,
   type PluginNativeService,
@@ -179,7 +181,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   }
 
   async checkForUpdate(options: UpdateCheckOptions = {}): Promise<UpdateInfo> {
-    if (!this.manifestUrl || this.disposed) {
+    if (!this.manifestUrl || this.disposed || getPlatform() === "harmony") {
       return EMPTY_UPDATE
     }
 
@@ -198,7 +200,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     const manifestRequestUrl = this.withMirror(mirror, this.manifestUrl)
 
     try {
-      const res = await fetch(manifestRequestUrl)
+      const res = await platformFetch(manifestRequestUrl)
       if (res.status === 403) throw new Error("RATE_LIMIT")
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
 
@@ -267,6 +269,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   }
 
   async downloadAndApply(info: UpdateInfo, onProgress?: (percent: number) => void): Promise<void> {
+    if (getPlatform() === "harmony") throw new Error("Install a new HAP to update this application")
     if (!info.webChecksum) throw new Error("Release manifest missing web checksum")
     const listener = await CapacitorUpdater.addListener("download", (state) => {
       onProgress?.(state.percent)
@@ -285,20 +288,24 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   }
 
   async applyAndRestart(): Promise<void> {
+    if (getPlatform() === "harmony") throw new Error("Install a new HAP to update this application")
     await CapacitorUpdater.reload()
   }
 
   async resetToBuiltin(): Promise<void> {
+    if (getPlatform() === "harmony") throw new Error("The application uses packaged HAP resources")
     await CapacitorUpdater.reset()
   }
 
   openApkDownload(url: string): void {
+    if (getPlatform() === "harmony") throw new Error("Install a HarmonyOS HAP instead of an APK")
     if (typeof window !== "undefined" && typeof window.open === "function") {
       window.open(url, "_system")
     }
   }
 
   async downloadApkInApp(info: UpdateInfo, onProgress?: (percent: number) => void): Promise<void> {
+    if (getPlatform() === "harmony") throw new Error("APK updates are unavailable on HarmonyOS")
     if (!info.apkDownloadUrl) throw new Error("No APK download URL")
     if (!info.apkChecksum) throw new Error("Release manifest missing APK checksum")
 
@@ -325,6 +332,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   }
 
   async installDownloadedApk(): Promise<void> {
+    if (getPlatform() === "harmony") throw new Error("APK installation is unavailable on HarmonyOS")
     if (!this.lastDownloadedApkPath) throw new Error("No APK downloaded")
     if (this.native) {
       await this.native.capabilities.invoke("native.files", "installApk", {
@@ -338,6 +346,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   }
 
   async clearApkCache(): Promise<void> {
+    if (getPlatform() === "harmony") return
     if (this.native) {
       await this.native.capabilities.invoke("native.files", "clearDirectory")
     } else {

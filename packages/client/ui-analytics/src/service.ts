@@ -1,3 +1,4 @@
+import { platformFetch } from "@orahako/sdk"
 import type { PluginKeyValueStorage } from "@orahako/sdk"
 import type {
   AnalyticsTrackOptions,
@@ -66,7 +67,7 @@ export class ConfiguredAnalyticsService implements Pick<
     storageKeyPrefix = DEFAULT_DEDUPE_STORAGE_PREFIX,
     storage = null,
     now = () => new Date(),
-    fetchImpl = (...args) => fetch(...args),
+    fetchImpl = (...args) => platformFetch(...args),
   }: ConfiguredAnalyticsOptions = {}) {
     const trimmed = endpoint?.trim() ?? ""
     this.endpoint = trimmed.length > 0 ? trimmed : null

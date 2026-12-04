@@ -1,4 +1,5 @@
 import semver from "semver"
+import type { PluginPlatform } from "./platform"
 
 export const PLUGIN_API_VERSION = 1
 
@@ -36,6 +37,8 @@ export interface PluginManifest {
   categories?: string[]
   /** Optional target form factors (defaults to both desktop and mobile when omitted). */
   formFactors?: PluginFormFactor[]
+  /** Harmony external packages must explicitly opt in. */
+  platforms?: PluginPlatform[]
   /** Exact plugin package dependencies and their required SemVer ranges. */
   requires?: Record<string, string>
   /** Root Cordis services required by this plugin. */
@@ -123,6 +126,24 @@ function isFormFactorArray(value: unknown): value is PluginFormFactor[] {
   )
 }
 
+function isPlatformArray(value: unknown): value is PluginPlatform[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => item === "web" || item === "android" || item === "harmony") &&
+    new Set(value).size === value.length
+  )
+}
+
+export function assertPluginPlatform(manifest: PluginManifest, platform: PluginPlatform): void {
+  if (
+    (platform === "harmony" && !manifest.platforms?.includes("harmony")) ||
+    (manifest.platforms !== undefined && !manifest.platforms.includes(platform))
+  ) {
+    throw new Error(`Plugin ${manifest.id} does not declare support for ${platform}`)
+  }
+}
+
 function isStringRecord(value: unknown): value is Record<string, string> {
   if (!isPlainRecord(value)) return false
   return Object.values(value).every((entry) => typeof entry === "string")
@@ -202,6 +223,9 @@ export function validatePluginManifest(input: unknown): PluginManifest {
   if (input.formFactors !== undefined && !isFormFactorArray(input.formFactors)) {
     issues.push("formFactors must be a non-empty list of unique values from desktop, mobile")
   }
+  if (input.platforms !== undefined && !isPlatformArray(input.platforms)) {
+    issues.push("platforms must be a non-empty list of unique values from web, android, harmony")
+  }
   if (
     input.requires !== undefined &&
     (!isStringRecord(input.requires) ||
@@ -270,6 +294,7 @@ export function validatePluginManifest(input: unknown): PluginManifest {
     ...(isStringArray(input.styles) ? { styles: [...input.styles] } : {}),
     ...(isStringArray(input.categories) ? { categories: [...input.categories] } : {}),
     ...(isFormFactorArray(input.formFactors) ? { formFactors: [...input.formFactors] } : {}),
+    ...(isPlatformArray(input.platforms) ? { platforms: [...input.platforms] } : {}),
     ...(isStringRecord(input.requires) ? { requires: { ...input.requires } } : {}),
     ...(isStringArray(input.inject) ? { inject: [...input.inject] } : {}),
     ...(isStringArray(input.provides) ? { provides: [...input.provides] } : {}),

@@ -1,3 +1,4 @@
+import { loadPlatformAppAdapter } from "@orahako/sdk"
 import { useCallback, useEffect, useState } from "react"
 import {
   AlarmClock,
@@ -425,6 +426,7 @@ export interface OnboardingWizardInject {
   readonly getMarketEnabled?: () => boolean
   readonly setMarketEnabled?: (enabled: boolean) => void
   readonly isNative: () => boolean
+  readonly hasNativeNotifications?: () => boolean
   readonly hasProvider: (schoolId: string) => boolean
   readonly activateSchoolChoice: (school: OnboardingSchoolChoice) => Promise<void>
   readonly checkNotificationPermission?: () => Promise<boolean>
@@ -553,10 +555,11 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     : step
   const onPermissionsStep = visible && activeStep === "permissions"
   const native = isNative()
+  const nativeNotifications = native && (props.hasNativeNotifications?.() ?? true)
   const showAnalyticsOption = props.hasAnalytics?.() ?? false
 
   useEffect(() => {
-    if (!onPermissionsStep || !native) return
+    if (!onPermissionsStep || !nativeNotifications) return
     let disposed = false
     let listener: { remove(): void | Promise<void> } | undefined
 
@@ -591,8 +594,8 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", onReturnToApp)
     }
-    void import("@capacitor/app")
-      .then(({ App }) =>
+    void loadPlatformAppAdapter()
+      .then((App) =>
         App.addListener("appStateChange", ({ isActive }) => {
           if (isActive) refreshPermissions()
         })
@@ -620,7 +623,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     checkBatteryOptimization,
     checkExactAlarmPermission,
     checkNotificationPermission,
-    native,
+    nativeNotifications,
     onPermissionsStep,
   ])
 
@@ -698,7 +701,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
   }
 
   const permissions = [
-    ...(native || typeof Notification !== "undefined"
+    ...(nativeNotifications || (!native && typeof Notification !== "undefined")
       ? [
           {
             id: "notifications",
@@ -708,7 +711,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
           },
         ]
       : []),
-    ...(native
+    ...(nativeNotifications
       ? [
           {
             id: "exactAlarm",

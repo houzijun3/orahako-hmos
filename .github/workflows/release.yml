@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository == 'Youwenqwq/orahako'
     runs-on: ubuntu-latest
     concurrency:
       group: release-build-${{ github.event.release.tag_name || inputs.tag }}

@@ -11,7 +11,7 @@ import {
 import type { PluginProfileService } from "@orahako/ui-profile"
 import {
   definePlugin,
-  isCapacitor,
+  isNativePlatform,
   isTablet,
   PLUGIN_API_VERSION,
   type PluginConfig,
@@ -251,8 +251,9 @@ export const authUiPlugin = definePlugin({
       if (isLoginRoute(currentLocation)) return
 
       const activePage = resolveActivePage(currentLocation)
-      const requiresProvider = activePage ? activePage.requiresProvider !== false : true
-      if (requiresProvider) {
+      // Stored ZIP pages register after built-in plugins start. Preserve their
+      // launch route until a page exists; the UI subscription checks it again.
+      if (activePage && activePage.requiresProvider !== false) {
         router.replace({ route: "login" })
       }
     }
@@ -298,7 +299,7 @@ export const authUiPlugin = definePlugin({
         }
 
         let status = await auth.checkAuthStatus()
-        if (!status.authenticated && isCapacitor()) {
+        if (!status.authenticated && isNativePlatform()) {
           await new Promise<void>((resolve) => {
             setTimeout(resolve, retryDelayMs)
           })
@@ -462,7 +463,7 @@ export const authUiPlugin = definePlugin({
             rememberHydrated: rememberStore.hydrated,
             loginMethods: slots.state,
           },
-          canRemember: config.canRemember ?? isCapacitor(),
+          canRemember: config.canRemember ?? isNativePlatform(),
           isTablet: () =>
             typeof window !== "undefined" && Boolean(window.screen) ? isTablet() : false,
           prepareProvider,

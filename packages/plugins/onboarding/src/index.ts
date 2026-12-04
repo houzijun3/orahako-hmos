@@ -261,6 +261,7 @@ export const onboardingPlugin = definePlugin({
               packageRuntime.setMarketEnabled?.(enabled)
             },
             isNative: () => native.isNative,
+            hasNativeNotifications: () => native.capabilities.has("notifications.core@1"),
             hasProvider: (schoolId: string) => providers.hasProvider(schoolId),
             activateSchoolChoice,
             checkNotificationPermission: () => checkNativePermission("checkPermissions", "granted"),

@@ -3,7 +3,9 @@ import {
   composeApplication,
   createObservableSource,
   isAppVersionCompatible,
-  isCapacitor,
+  getPlatform,
+  assertPluginPlatform,
+  platformFetch,
   resolveMarketUrls,
   selectCompatibleRelease,
   validatePluginManifest,
@@ -423,6 +425,7 @@ export class PluginHost {
     if (expectedSha256) await verifyPackageHash(input, expectedSha256)
     const bytes = await packageInputBytes(input)
     const manifest = parsePluginPackage(bytes).manifest
+    assertPluginPlatform(manifest, getPlatform())
     const missingNativeCapabilities = (manifest.nativeCapabilities ?? []).filter(
       (capability) => !(this.composition.nativeCapabilities ?? []).includes(capability)
     )
@@ -499,7 +502,7 @@ export class PluginHost {
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS)
         try {
-          const response = await fetch(candidateUrl, { signal: controller.signal })
+          const response = await platformFetch(candidateUrl, { signal: controller.signal })
           if (!response.ok) throw new Error(`Plugin download returned HTTP ${response.status}`)
           bytes = await readResponseBytes(response, (received, total) =>
             task.reportBytes(received, total)
@@ -707,7 +710,7 @@ export class PluginHost {
     for (const summary of await this.packages.list()) {
       installed.set(summary.manifest.id, summary.manifest)
     }
-    const platform = isCapacitor() ? "android" : "web"
+    const platform = getPlatform()
     const releases = new Map<string, MarketplaceRelease>()
     const ordered: string[] = []
     const visiting = new Set<string>()
@@ -967,6 +970,12 @@ export class PluginHost {
     // Re-validate on every load so packages written for an older host API can
     // never bypass the current manifest contract after a host upgrade.
     const manifest = validatePluginManifest(snapshot.manifest)
+    assertPluginPlatform(manifest, getPlatform())
+    const missing = (manifest.nativeCapabilities ?? []).filter(
+      (capability) => !(this.composition.nativeCapabilities ?? []).includes(capability)
+    )
+    if (missing.length)
+      throw new Error(`Plugin requires unavailable native capabilities: ${missing.join(", ")}`)
     this.assertAppCompatible(manifest)
     const loaded = await loadExternalPlugin(snapshot, {
       hostModules: this.getHostModules(),

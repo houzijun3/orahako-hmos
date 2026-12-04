@@ -1,3 +1,4 @@
+import { loadPlatformAppAdapter } from "@orahako/sdk"
 import { useEffect, useState } from "react"
 import {
   AlarmClock,
@@ -57,6 +58,7 @@ export interface NotificationSettingsInject {
     readonly slotsSnapshot: ObservableSource<PluginSlotRegistrySnapshot>
   }
   readonly isNative: () => boolean
+  readonly hasSystemNotifications?: () => boolean
   readonly checkBatteryOptimization: () => Promise<boolean | null>
   readonly requestBatteryOptimizationExemption: () => Promise<boolean>
   readonly checkExactAlarmPermission?: () => Promise<boolean | null>
@@ -90,7 +92,7 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
   const [exactAlarmGranted, setExactAlarmGranted] = useState<boolean | null>(null)
   const [autoStartDialogOpen, setAutoStartDialogOpen] = useState(false)
 
-  const native = props.isNative()
+  const native = props.isNative() && (props.hasSystemNotifications?.() ?? true)
   const activeProvider = providerSnap.provider
   const hasPollingSettings = native && hasSlice(activeProvider, "nativePolling")
 
@@ -143,8 +145,8 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
       document.addEventListener("visibilitychange", onReturnToApp)
     }
-    void import("@capacitor/app")
-      .then(({ App }) =>
+    void loadPlatformAppAdapter()
+      .then((App) =>
         App.addListener("appStateChange", ({ isActive }) => {
           if (isActive) refreshSystemPermissions()
         })

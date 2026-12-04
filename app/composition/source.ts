@@ -13,7 +13,7 @@ const { name: appName, nameEn: appNameEn, deepLinkScheme } = appIdentity
 const repoUrl = "https://github.com/Youwenqwq/orahako"
 const schools = [{ id: "ysu", name: "燕山大学", nameEn: "Yanshan University" }] as const
 
-export type DeploymentTarget = "native" | "edgeone-pwa"
+export type DeploymentTarget = "native" | "edgeone-pwa" | "harmony"
 
 export const EDGEONE_PWA_DEPLOYMENT = "edgeone-pwa"
 
@@ -21,6 +21,7 @@ export const EDGEONE_PWA_DEPLOYMENT = "edgeone-pwa"
 export function resolveDeploymentTarget(
   configured: string | undefined = process.env.NEXT_PUBLIC_APP_DEPLOYMENT
 ): DeploymentTarget {
+  if (configured === "harmony") return "harmony"
   return configured === EDGEONE_PWA_DEPLOYMENT ? EDGEONE_PWA_DEPLOYMENT : "native"
 }
 
@@ -114,14 +115,25 @@ export function createDefaultCompositionSource(
 ): CompositionSource {
   const deploymentTarget = options.deployment ?? resolveDeploymentTarget()
   const pwa = deploymentTarget === EDGEONE_PWA_DEPLOYMENT
+  const harmony = deploymentTarget === "harmony"
+  const composition = composeBundles(
+    "orahako.default",
+    [platformBundle, academicBundle, ysuBundle],
+    pwa ? [deployment, edgeonePwaLayer] : [deployment]
+  )
+  if (harmony) {
+    // Every advertised capability must be backed by this HAP, rather than Android companions.
+    composition.nativeCapabilities = ["native.files@1", "native.webview@1", "native.haptics@1"]
+    composition.plugins = composition.plugins.map((entry) =>
+      entry.id === "orahako.updater"
+        ? { ...entry, config: { currentVersion: appVersion, enableServiceWorker: false } }
+        : entry
+    )
+  }
   return {
     appVersion,
     appBuild,
-    composition: composeBundles(
-      "orahako.default",
-      [platformBundle, academicBundle, ysuBundle],
-      pwa ? [deployment, edgeonePwaLayer] : [deployment]
-    ),
+    composition,
     plugins: createDefaultPlugins({ activation: pwa }),
   }
 }

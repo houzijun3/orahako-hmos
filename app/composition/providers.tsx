@@ -3,6 +3,7 @@
 import type { PluginHost } from "@orahako/kernel"
 import { KernelRecovery, OrahakoApp } from "@orahako/runtime-slots"
 import { useCallback, useEffect, useState } from "react"
+import { getHarmonyHost } from "@orahako/sdk"
 
 import { BootSplash } from "./boot-splash"
 
@@ -49,6 +50,7 @@ export function AppComposition() {
       try {
         await waitForFirstPaint()
         if (cancelled) return
+        if (process.env.NEXT_PUBLIC_APP_DEPLOYMENT === "harmony") await getHarmonyHost().ready
 
         const [{ PluginHost }, { defaultCompositionSource }, { platformModules }] =
           await Promise.all([

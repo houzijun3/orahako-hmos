@@ -345,7 +345,7 @@ pnpm plugin pack packages/plugin-template /tmp/orahako-hello.zip
 ```
 
 Market indexes keep `schemaVersion: 1`; individual releases declare
-`apiVersion: 1`, `version`, `platforms` (`web` or `android`), `zipUrl`,
+`apiVersion: 1`, `version`, `platforms` (`web`, `android` or `harmony`), `zipUrl`,
 `sha256`, `size` and `publishedAt`. Set `minAppVersion` to the oldest
 compatible app release if needed. Compatibility is filtered by API, platform,
 app version and native capabilities before selecting the highest matching
@@ -374,6 +374,23 @@ Orahako is in active **0.x** development: host APIs evolve cleanly without carry
   1. Never read or mutate other plugins' or host-internal storage keys, cookies, or credentials.
   2. Declare every contacted external hostname in `hosts`; avoid obfuscated code or hidden build scripts.
   3. Clean up any global DOM nodes, timers, or event listeners inside `ctx.effect` so disabling/uninstalling leaves no residue.
+
+## HarmonyOS host
+
+Use `getPlatform()` for `web | android | harmony`, and `isNativePlatform()` for
+shared native behavior. `isCapacitor()` retains its Capacitor-specific meaning.
+External HTTP resources use `platformFetch()`; academic protocols should use
+the injected `http` service so CookieJar, hosts and middleware remain effective.
+`loadPlatformAppAdapter()` supplies lifecycle, launch URL and back events.
+Do not import Capacitor APIs for Harmony behavior.
+
+Harmony ZIP manifests and market releases must explicitly include `harmony` in
+`platforms`; a missing declaration is rejected at install and restore. Only
+the capabilities actually listed by the host may be used. The current host
+implements files, webview and haptics, without notifications, background jobs,
+calendar synchronization or widgets. Secure storage never falls back to Web
+storage. See [the host guide](../../../harmony/README.md) for builds and the
+draft-07 configuration/CSP restrictions.
 
 ## Verification
 

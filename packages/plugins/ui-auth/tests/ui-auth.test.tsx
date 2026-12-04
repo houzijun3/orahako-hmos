@@ -558,6 +558,43 @@ describe("@orahako/plugin-ui-auth startup observer, login gate & slot contributi
     env2.runtime.dispose()
   })
 
+  it("waits for restored ZIP pages before deciding whether their launch route needs login", async () => {
+    const env = setupAuthRuntime({ initialHref: "/?route=late-tools" })
+    const router = env.runtime.context.get("router") as PluginRouterService
+    await vi.waitFor(() => {
+      expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+    })
+    expect(router.current.getSnapshot().route).toBe("late-tools")
+    const plugin = definePlugin({
+      manifest: {
+        id: "test.late-pages",
+        name: "Late pages",
+        version: "1.0.0",
+        apiVersion: 1,
+        kind: "feature",
+        entry: "index.js",
+        inject: ["ui"],
+      },
+      inject: ["ui"] as const,
+      apply(ctx) {
+        ctx.ui.registerPage(
+          { id: "tools", route: "late-tools", requiresProvider: false },
+          () => null
+        )
+        ctx.ui.registerPage({ id: "academic", route: "late-academic" }, () => null)
+      },
+    })
+    try {
+      env.runtime.register(plugin.manifest, plugin)
+      await env.runtime.startAndWait(plugin.manifest.id)
+      expect(router.current.getSnapshot().route).toBe("late-tools")
+      router.push({ route: "late-academic" })
+      expect(router.current.getSnapshot().route).toBe("login")
+    } finally {
+      await env.runtime.dispose()
+    }
+  })
+
   it("writes quick-relogin artifacts after setCredential clears them", async () => {
     const env = setupAuthRuntime({ initialHref: "/?route=settings" })
     const session = env.runtime.context.get("session")!

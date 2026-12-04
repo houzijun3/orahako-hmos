@@ -4,4 +4,9 @@ node_modules/
 .turbo/
 coverage/
 pnpm-lock.yaml
+harmony/app/
+harmony/.tools/
+harmony/test-results/
+harmony/artifacts/
+.cache/
 .pnpm-store/

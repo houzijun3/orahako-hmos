@@ -1,3 +1,4 @@
+import { platformFetch } from "@orahako/sdk"
 import type { PluginKeyValueStorage } from "@orahako/sdk"
 import type {
   AnnouncementCheckOptions,
@@ -44,7 +45,7 @@ export class ConfiguredAnnouncementService implements PluginAnnouncementService 
     dismissedStorageKey = DEFAULT_DISMISSED_STORAGE_KEY,
     storage = null,
     now = () => Date.now(),
-    fetchImpl = (...args) => fetch(...args),
+    fetchImpl = (...args) => platformFetch(...args),
   }: ConfiguredAnnouncementOptions = {}) {
     const trimmed = endpoint?.trim() ?? ""
     this.endpoint = trimmed.length > 0 ? trimmed : null

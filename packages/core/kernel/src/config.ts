@@ -1,12 +1,21 @@
 import Ajv, { type ValidateFunction } from "ajv"
-import type { CompositionSource, PluginConfig, PluginManifest } from "@orahako/sdk"
+import { Validator } from "@cfworker/json-schema"
+import {
+  getPlatform,
+  type CompositionSource,
+  type PluginConfig,
+  type PluginManifest,
+} from "@orahako/sdk"
+import { applySchemaDefaults } from "./schema-defaults"
 
-const ajv = new Ajv({ allErrors: true, useDefaults: true, strict: false })
+let ajv: Ajv | undefined
 const validatorCache = new WeakMap<Record<string, unknown>, ValidateFunction>()
+const interpretedValidators = new WeakMap<Record<string, unknown>, Validator>()
 
 function getCompiledValidator(schema: Record<string, unknown>): ValidateFunction {
   let validate = validatorCache.get(schema)
   if (!validate) {
+    ajv ??= new Ajv({ allErrors: true, useDefaults: true, strict: false })
     validate = ajv.compile(schema)
     validatorCache.set(schema, validate)
   }
@@ -22,6 +31,23 @@ export function validatePluginConfig(
   }
   const resolved = structuredClone(config)
   if (!manifest.configSchema) return resolved
+  if (getPlatform() === "harmony") {
+    // ArkWeb's CSP disallows Ajv's runtime Function constructor. Interpret
+    // draft-07 schemas, including external ZIP schemas, without code generation.
+    applySchemaDefaults(manifest.configSchema, resolved)
+    let validator = interpretedValidators.get(manifest.configSchema)
+    if (!validator) {
+      validator = new Validator(structuredClone(manifest.configSchema), "7", false)
+      interpretedValidators.set(manifest.configSchema, validator)
+    }
+    const result = validator.validate(resolved)
+    if (!result.valid) {
+      throw new Error(
+        `Invalid config for ${manifest.id}: ${result.errors.map((error) => `${error.instanceLocation || "/"} ${error.error}`).join("; ")}`
+      )
+    }
+    return resolved
+  }
   const validate = getCompiledValidator(manifest.configSchema)
   if (!validate(resolved)) {
     const details = validate.errors

@@ -187,6 +187,7 @@ export interface SchedulePageInject {
   readonly mobileBridge: MobileLessonBridge
   readonly pluginId: string
   readonly isNative: () => boolean
+  readonly hasWidgets?: () => boolean
   readonly assistantSrc: string
   readonly setCompactMode: (compact: boolean) => void
   readonly setWidgetAssistantHidden: (hidden: boolean) => void
@@ -2508,6 +2509,7 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
 
       <WidgetDiscovery
         isNative={props.isNative()}
+        supportsWidgets={props.hasWidgets?.() ?? props.isNative()}
         hidden={settings.widgetAssistantHidden}
         position={settings.widgetAssistantPosition}
         suspended={editing || showOriginal || isStandalone}

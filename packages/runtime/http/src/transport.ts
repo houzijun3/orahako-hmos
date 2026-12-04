@@ -3,6 +3,10 @@ import {
   bytesToBase64,
   extractSetCookies,
   followRedirects,
+  getPlatform,
+  harmonyCall,
+  decodeHostBytes,
+  type HarmonyHttpReply,
   isCapacitor,
   isRequestScopedCookie,
   MAX_COOKIE_REDIRECTS,
@@ -314,12 +318,53 @@ export async function executeTransportHop(
   req: HttpRequest,
   options?: TransportOptions
 ): Promise<HttpResponse> {
+  if (getPlatform() === "harmony") return harmonyHttpSend(req)
   const native = (options?.isNative ?? isCapacitor)()
   if (native) {
     return capacitorHttpSend(req)
   }
   const proxyPath = options?.proxyPath ?? DEFAULT_PROXY_PATH
   return proxyHttpSend(req, proxyPath)
+}
+
+async function harmonyHttpSend(req: HttpRequest): Promise<HttpResponse> {
+  const headers: Record<string, string> = { ...req.headers }
+  const cookie = mergeScopedCookies(extractHeaderCookie(req.headers), req.url, req.cookies)
+  for (const key of Object.keys(headers)) if (key.toLowerCase() === "cookie") delete headers[key]
+  if (cookie) headers.Cookie = cookie
+  if (!hasHeader(headers, "User-Agent")) headers["User-Agent"] = defaultUserAgent()
+  if (!hasHeader(headers, "Accept")) headers.Accept = DEFAULT_ACCEPT
+  if (!hasHeader(headers, "Accept-Language")) headers["Accept-Language"] = DEFAULT_ACCEPT_LANGUAGE
+  let bodyBase64: string | undefined
+  if (req.body !== undefined) {
+    const encoded = new Response(req.body)
+    if (typeof FormData !== "undefined" && req.body instanceof FormData) {
+      for (const key of Object.keys(headers))
+        if (key.toLowerCase() === "content-type") delete headers[key]
+      headers["Content-Type"] = encoded.headers.get("content-type")!
+    }
+    bodyBase64 = bytesToBase64(new Uint8Array(await encoded.arrayBuffer()))
+  }
+  const reply = await harmonyCall<HarmonyHttpReply>(
+    "http",
+    "send",
+    {
+      url: req.url,
+      method: req.method,
+      headers,
+      bodyBase64,
+      timeoutMs: req.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    },
+    { signal: req.signal, timeoutMs: (req.timeoutMs ?? DEFAULT_TIMEOUT_MS) + 1000 }
+  )
+  const bytes = decodeHostBytes(reply.bodyBase64)
+  return {
+    status: reply.status,
+    headers: reply.headers,
+    url: reply.url || req.url,
+    text: async () => new TextDecoder().decode(bytes),
+    arrayBuffer: async () => bytes.slice().buffer,
+  }
 }
 
 export async function executeStatelessTransport(

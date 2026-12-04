@@ -129,6 +129,7 @@ export function WidgetAssistantAvatar({
 
 export interface WidgetDiscoveryProps {
   readonly isNative: boolean
+  readonly supportsWidgets?: boolean
   readonly hidden: boolean
   readonly position: WidgetAssistantPosition | null
   readonly suspended?: boolean
@@ -147,6 +148,7 @@ export interface WidgetDiscoveryProps {
 
 export function WidgetDiscovery({
   isNative,
+  supportsWidgets = isNative,
   hidden,
   position,
   suspended = false,
@@ -434,7 +436,7 @@ export function WidgetDiscovery({
     onOpenWidgetsSettings()
   }
 
-  if (!isNative || hidden || suspended) {
+  if (!supportsWidgets || hidden || suspended) {
     return null
   }
 

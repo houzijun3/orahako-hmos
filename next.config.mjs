@@ -13,6 +13,10 @@ try {
 } catch {
   // git unavailable — keep fallback
 }
+if (process.env.APP_DEPLOYMENT === "harmony") {
+  const provenance = JSON.parse(readFileSync(join(__dirname, "harmony/provenance.json"), "utf8"))
+  gitHash = `${provenance.upstreamCommit.slice(0, 7)}-harmony.${provenance.harmonyVersion}`
+}
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

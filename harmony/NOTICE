@@ -1,0 +1,23 @@
+Orahako HarmonyOS port (orahako-hmos)
+
+Upstream: https://github.com/Youwenqwq/orahako
+Base: v0.15.0-canary.11, 6dbbcf9c75952b96c9d9c14313edccb9945326fc
+Port: https://github.com/houzijun3/orahako-hmos
+
+This is a modified version of Orahako, maintained by houzijun3.
+Modification date: 2026-12-04.
+Changes include the HarmonyOS ArkWeb/ArkTS host, native networking and
+secure storage, platform and plugin integration, build/signing scripts,
+and development, verification and source-release documentation.
+See the Git history and ATTRIBUTION.md for the changes and reused code.
+
+The upstream authors and contributors retain their existing copyrights.
+The modified work is distributed under GNU GPL version 3; the full
+license is provided in ../LICENSE. No additional restrictions are added.
+This program is provided WITHOUT ANY WARRANTY, as detailed in LICENSE.
+Third-party dependencies and development tools retain their own licenses.
+
+Complete source and build instructions are provided in this repository.
+Any future public binary release must include its exact corresponding
+source and build instructions. Developer private keys, account credentials,
+device-bound debug profiles and personal device logs are not distributed.

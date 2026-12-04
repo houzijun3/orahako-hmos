@@ -1,8 +1,12 @@
 import { CapacitorUpdater } from "@capgo/capacitor-updater"
 import { toast } from "sonner"
-import { definePlugin, PLUGIN_API_VERSION } from "@orahako/sdk"
+import { getPlatform, definePlugin, PLUGIN_API_VERSION } from "@orahako/sdk"
 import type { UpdateInfo, UpdateMirror } from "./contract"
-import { UpdaterAboutSection, type UpdaterAboutSectionProps } from "./controls"
+import {
+  HarmonyUpdateAboutSection,
+  UpdaterAboutSection,
+  type UpdaterAboutSectionProps,
+} from "./controls"
 import { updaterDictionary, type UpdaterDictionary } from "./dictionary"
 import { UpdaterOverlay, type UpdaterOverlayProps } from "./overlay"
 import {
@@ -148,6 +152,25 @@ export const updaterPlugin = definePlugin<
       native: ctx.native,
     })
     ctx.set("updater", service)
+
+    if (getPlatform() === "harmony") {
+      ctx.effect(() => () => {
+        service.dispose()
+        preferencesStore.dispose()
+        runtimeStore.dispose()
+      })
+      ctx.slots.inject("about.extra", () =>
+        ctx.slots.register(
+          {
+            id: "harmony-update-info",
+            slot: "about.extra",
+            order: 20,
+          },
+          HarmonyUpdateAboutSection
+        )
+      )
+      return
+    }
 
     const pwa = createPwaController({
       storage: ctx.storage.local,
