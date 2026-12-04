@@ -22,6 +22,7 @@
 /harmony/**/*.keystore
 /harmony/**/*.hap
 /harmony/toolchain/pre-*.patch
+/harmony/app/entry/src/main/resources/rawfile/environment-build.json
 /harmony/app/entry/src/main/resources/rawfile/bootstrap.js
 **/node_modules/
 /.pnp

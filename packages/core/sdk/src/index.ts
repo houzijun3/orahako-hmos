@@ -1,5 +1,6 @@
 export * from "./manifest"
 export * from "./platform"
+export * from "./environment"
 export * from "./market"
 export * from "./media"
 export * from "./observable"

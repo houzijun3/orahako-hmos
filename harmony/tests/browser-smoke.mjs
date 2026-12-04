@@ -28,7 +28,21 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
   if (service === "app") {
-    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.1", versionCode: 2 }
+    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.2", versionCode: 3 }
+    if (method === "getEnvironmentInfo") return {
+      collectedAt: "2026-12-04T12:00:00.000Z",
+      sections: [
+        { id: "system", fields: [
+          { key: "osFullName", source: "deviceInfo.osFullName", status: "ok", value: "OpenHarmony-7.0.0.111" },
+          { key: "sdkMinorApiVersion", source: "deviceInfo.sdkMinorApiVersion", status: "ok", value: 0 },
+          { key: "kernelVersion", source: "deviceInfo.kernelVersion", status: "unsupported", value: null },
+        ] },
+        { id: "build", fields: [{ key: "buildRootHash", source: "deviceInfo.buildRootHash", status: "ok", value: "a".repeat(160) }] },
+        { id: "device", fields: [{ key: "productModel", source: "deviceInfo.productModel", status: "not-provided", value: null }] },
+        { id: "app", fields: [{ key: "appDebug", source: "applicationInfo.debug", status: "ok", value: false }] },
+        { id: "arkweb", fields: [{ key: "activeWebEngine", source: "WebviewController.getActiveWebEngineVersion", status: "ok", value: "M144 (3)" }] },
+      ],
+    }
     return method === "hello" ? { bridgeVersion: 1 } : { url: "" }
   }
   if (service === "files") {
@@ -55,7 +69,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
     return null
   }
   if (service === "http") {
-    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.2", versionCode: 3, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.2-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.2", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.2/orahako-0.1.2-unsigned.hap" })).toString("base64") }
+    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.3", versionCode: 4, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.3-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.3", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.3/orahako-0.1.3-unsigned.hap" })).toString("base64") }
     return {
       status: 200,
       url: payload.url,
@@ -161,6 +175,33 @@ try {
   await page.getByRole("dialog").getByText("Permission is hereby granted", { exact: false }).waitFor()
   await page.waitForTimeout(500)
   await page.screenshot({ path: path.join(root, "harmony/test-results/oss-license-mobile.png"), fullPage: false })
+  assert(!requests.includes("app/getEnvironmentInfo"), "Diagnostics must not collect before visiting Debug")
+  await page.goto("https://orahako.local/?route=debug")
+  await page.locator('[data-environment-field="osFullName"]').waitFor()
+  assert((await page.locator('[data-page="debug"]').innerText()).includes("HarmonyOS"))
+  const search = page.getByRole("textbox", { name: "搜索名称、字段或值" })
+  await search.fill("sdkMinorApiVersion")
+  assert.equal(await page.locator('[data-environment-field="sdkMinorApiVersion"] [data-field-status]').innerText(), "0")
+  await search.fill("appDebug")
+  assert.equal(await page.locator('[data-environment-field="appDebug"] [data-field-status]').innerText(), "否")
+  await search.fill("kernelVersion")
+  assert.equal(await page.locator('[data-environment-field="kernelVersion"] [data-field-status]').innerText(), "当前系统不支持")
+  await search.fill("no-such-environment-field")
+  await page.getByText("没有匹配的环境信息", { exact: true }).waitFor()
+  await search.fill("")
+  for (const section of ["build", "device", "app", "arkweb", "web"]) {
+    await page.locator(`[data-environment-section="${section}"] button`).click()
+  }
+  for (const width of [412, 1366]) for (const dark of [false, true]) {
+    await page.setViewportSize({ width, height: 915 })
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark)
+    await page.screenshot({ path: path.join(root, "harmony/test-results/debug-" + width + "-" + dark + ".png"), fullPage: true })
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  const beforeRefresh = requests.filter((request) => request === "app/getEnvironmentInfo").length
+  await page.getByRole("button", { name: "刷新", exact: true }).click()
+  await page.waitForFunction(() => !document.querySelector('[data-page="debug"] [role="status"]'))
+  assert(requests.filter((request) => request === "app/getEnvironmentInfo").length > beforeRefresh)
   await page.goto("https://orahako.local/?route=plugins")
   await page.locator('input[type="file"]').setInputFiles(
     path.join(root, "harmony/artifacts/harmony-hello-1.0.0.zip")
@@ -182,6 +223,7 @@ try {
     runtime: "Chromium with mocked native bridge; not a device test",
     manualHapDownloadAndExport: "pass (mocked native transport)",
     offlineLicenseCatalogSearchAndModal: "pass",
+    environmentDiagnosticsSearchStatusesAndRefresh: "pass (mocked native collector)",
     mobileDesktopLightDark: "pass",
     offlineStartup: "pass",
     onboarding: "pass",

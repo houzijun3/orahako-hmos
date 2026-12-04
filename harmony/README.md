@@ -1,7 +1,7 @@
 # HarmonyOS 7 移植
 
 基于上游 `v0.15.0-canary.11`（`6dbbcf9c75952b96c9d9c14313edccb9945326fc`）。
-独立包名 `me.uwen.orahako`，HAP 版本 `0.1.1`；可与旧燕大终端并存。
+独立包名 `me.uwen.orahako`，HAP 版本 `0.1.2`；可与旧燕大终端并存。
 React/Cordis 页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkTS。
 
 ## 当前范围
@@ -49,7 +49,7 @@ React/Cordis 页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 Ark
 可通过 `-BuildDirectory E:/OtherAsciiPath/orahako` 指定位置。
 `stage-app.mjs` 保留编译副本中已有的 DevEco 签名配置。
 
-产物：`harmony/artifacts/orahako-0.15.0-canary.11-harmony-0.1.1-unsigned.hap`。
+产物：`harmony/artifacts/orahako-0.15.0-canary.11-harmony-0.1.2-unsigned.hap`。
 `inspect-hap.mjs` 检查实际 HAP 的包名、ArkTS、Web 资源和桥脚本，输出大小及 SHA-256。
 
 ## 本项目调试签名和安装
@@ -105,3 +105,15 @@ Harmony CSP 不允许运行时 eval/WASM 编译。外部 ESM 使用纯 JS lexer�
 可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`，该测试使用模拟原生桥，不替代真机验收。
 
 原生通用文件/加密基础代码的来源和改动见 [来源记录](ATTRIBUTION.md)。
+
+## Debug 系统与运行环境
+
+关于页连续点击版本号七次进入 Debug。页面按系统版本、系统构建、设备、应用、ArkWeb
+和 Web 运行环境分组，可搜索中文名称、API 字段和值。进入时采集，使用统一页面刷新操作
+重新读取；不后台轮询，不持久化或上传快照，不新增敏感权限。
+
+版本号来自设备或已安装包；编译/目标/最低 SDK 来自本次构建实际采用的 default product，
+由 prepare-app.mjs 提取到离线资源。API 26 新增字段按实际系统支持情况读取；
+最低兼容 SDK 仍为 6.1.0(23)，不支持的字段分别标记，而不是填造版本。
+Promise.withResolvers 等显示的是当前 API 可用性，可能包含文档起始兼容补丁；
+WebAssembly 等接口存在并不代表 CSP 允许执行。系统序列号、UDID、ODID、账号和凭据不采集。

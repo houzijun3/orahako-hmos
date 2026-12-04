@@ -1,6 +1,9 @@
 import { User } from "lucide-react"
 import {
   definePlugin,
+  getPlatform,
+  harmonyCall,
+  type HarmonyEnvironmentInfo,
   createObservableSource,
   PLUGIN_API_VERSION,
   pluginPageHref,
@@ -22,7 +25,12 @@ import {
   DEBUG_TAP_WINDOW_MS,
 } from "./pages/about-page"
 import { AvatarPage } from "./pages/avatar-page"
-import { DebugPage, debugPageChildren, type RuntimeDiagnosticsSnapshot } from "./pages/debug-page"
+import { DebugPage, debugPageChildren } from "./pages/debug-page"
+import {
+  DiagnosticsController,
+  collectRuntimeDiagnostics,
+  type RuntimeDiagnosticsSnapshot,
+} from "./diagnostics"
 import { MePage, mePageChildren, type ProfileNavGroup } from "./pages/me-page"
 import { SidebarProfileFooter } from "./sidebar-footer"
 import { profileStore, type ProfileStoreState } from "./store"
@@ -102,6 +110,26 @@ export const uiProfilePlugin = definePlugin<
     const repoLabel = config.repoLabel ?? "houzijun3/orahako-hmos"
     const license = config.license ?? "GPL-3.0"
     const copyright = config.copyright ?? `© ${new Date().getFullYear()} Youwenqwq`
+
+    const diagnostics = new DiagnosticsController((signal) =>
+      collectRuntimeDiagnostics(
+        {
+          platform: getPlatform(),
+          appVersion,
+          appBuild,
+          route: ctx.router.current.getSnapshot().href,
+          capabilities: ctx.native.capabilities.list(),
+          readNative: (signal) =>
+            harmonyCall<HarmonyEnvironmentInfo>(
+              "app",
+              "getEnvironmentInfo",
+              {},
+              { signal, timeoutMs: 10000 }
+            ),
+        },
+        signal
+      )
+    )
 
     const notices = createObservableSource<{ data: OpenSourceNotices | null; error: boolean }>({
       data: null,
@@ -365,30 +393,28 @@ export const uiProfilePlugin = definePlugin<
         parent: "about",
         dictionary: profileDictionary,
         children: debugPageChildren,
-        inject: () => ({
-          hooks: {
-            location: ctx.router.current,
-          },
-          collectDiagnostics: (): RuntimeDiagnosticsSnapshot => {
-            const screen =
-              typeof window !== "undefined" && window.screen
-                ? `${Math.round(window.screen.width * (window.devicePixelRatio || 1))}x${Math.round(window.screen.height * (window.devicePixelRatio || 1))}`
-                : "N/A"
-            const viewport =
-              typeof window !== "undefined" ? `${window.innerWidth}x${window.innerHeight}` : "N/A"
-            const userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "N/A"
-            return {
-              isNative: ctx.native.isNative,
-              screen,
-              viewport,
-              userAgent,
-              nativeCapabilities: ctx.native.capabilities.list(),
-            }
-          },
-        }),
+        pullRefresh: { onRefresh: diagnostics.refresh },
+        inject: () => ({ hooks: { diagnostics: diagnostics.state } }),
       },
       DebugPage
     )
+
+    ctx.effect(() => {
+      let active = false
+      const onRoute = () => {
+        const location = ctx.router.current.getSnapshot()
+        const next = location.pluginId === PROFILE_PLUGIN_ID && location.pageId === "debug"
+        if (next && !active) void diagnostics.refresh()
+        if (!next && active) diagnostics.cancel()
+        active = next
+      }
+      const unsubscribe = ctx.router.current.subscribe(onRoute)
+      onRoute()
+      return () => {
+        unsubscribe()
+        diagnostics.dispose()
+      }
+    })
 
     ctx.slots.inject("shell.sidebar.footer", () =>
       ctx.slots.register(

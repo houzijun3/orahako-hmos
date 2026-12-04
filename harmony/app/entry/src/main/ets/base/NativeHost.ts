@@ -1,5 +1,6 @@
 import bundleManager from '@ohos.bundle.bundleManager'
 import { HapDownloads } from './HapDownloads'
+import { EnvironmentInfo } from './EnvironmentInfo'
 import common from '@ohos.app.ability.common'
 import picker from '@ohos.file.picker'
 import util from '@ohos.util'
@@ -54,6 +55,7 @@ export class NativeHost {
         const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
         return { bundleName: info.name, versionName: info.versionName, versionCode: info.versionCode }
       }
+      if (method === 'getEnvironmentInfo') return new EnvironmentInfo(this.context).collect()
       if (method === 'getLaunchUrl') return { url: this.launchUrl }
       if (method === 'exitApp') { await this.context.terminateSelf(); return null }
       throw new Error('Unknown app method')

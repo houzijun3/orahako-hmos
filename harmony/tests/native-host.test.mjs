@@ -150,6 +150,7 @@ test("secure writes serialize, roll back failed persistence, and never poison la
     "@ohos.util": util,
     "@ohos.vibrator": {},
     "./HapDownloads": { HapDownloads: class { reset() {} } },
+    "./EnvironmentInfo": { EnvironmentInfo: class {} },
     "@ohos.bundle.bundleManager": {},
     "./Vault": { Vault },
     "./SerialQueue": { SerialQueue },
@@ -269,4 +270,61 @@ test("HAP host rejects external origins and path traversal before creating any t
   const h = hapHarness()
   for (const patch of [{ url: "https://evil.test/update.hap" }, { name: "../bad-unsigned.hap" }, { token: "../../escape" }, { size: 0 }]) await assert.rejects(h.manager.download({ ...h.args, ...patch }), /INVALID_DOWNLOAD/)
   assert.equal(h.tasks.length, 0)
+})
+
+
+function environmentHarness(device = {}) {
+  const deviceInfo = { sdkApiVersion: 26, sdkMinorApiVersion: 0, sdkPatchApiVersion: 0,
+    apiAvailable: (version) => version === "26.0.0", osFullName: "OpenHarmony-7.0.0.111", ...device }
+  const { EnvironmentInfo } = load("EnvironmentInfo", {
+    "@kit.BasicServicesKit": { deviceInfo },
+    "@kit.AbilityKit": { bundleManager: {
+      BundleFlag: { GET_BUNDLE_INFO_WITH_APPLICATION: 1 },
+      getBundleInfoForSelfSync: () => ({ name: "me.uwen.orahako", versionName: "0.1.2", versionCode: 3,
+        targetVersion: 260001026, appInfo: { debug: false, appProvisionType: "debug" }, installTime: 1, updateTime: 2 })
+    } },
+    "@kit.ArkWeb": { webview: { WebviewController: {
+      getActiveWebEngineVersion: () => 3, isActiveWebEngineEvergreen: () => false,
+      getDefaultUserAgent: () => "ArkWeb test agent"
+    } } },
+    "@kit.ArkTS": { util: { TextDecoder: class { decodeToString(data) { return Buffer.from(data).toString("utf8") } } } },
+  })
+  return new EnvironmentInfo({ resourceManager: { getRawFileContent: async (name) => {
+    assert.equal(name, "environment-build.json")
+    return Buffer.from(JSON.stringify({ compileSdkVersion: "26.0.1", targetSdkVersion: "26.0.1", compatibleSdkVersion: "6.1.0(23)", runtimeOS: "HarmonyOS" }))
+  } } })
+}
+test("environment snapshot isolates property errors and retains empty, zero and false distinctions", async () => {
+  const harness = environmentHarness()
+  const result = await harness.collect()
+  const fields = result.sections.flatMap((section) => section.fields)
+  assert.equal(fields.find((f) => f.key === "sdkMinorApiVersion").value, 0)
+  assert.equal(fields.find((f) => f.key === "appDebug").value, false)
+  assert.equal(fields.find((f) => f.key === "kernelVersion").status, "unsupported")
+  assert.equal(fields.find((f) => f.key === "brand").status, "not-provided")
+  assert.equal(fields.find((f) => f.key === "compileSdkVersion").value, "26.0.1")
+  assert.equal(fields.find((f) => f.key === "activeWebEngine").value, "M144 (3)")
+  assert.equal(fields.find((f) => f.key === "versionName").value, "0.1.2")
+  assert(Number.isFinite(Date.parse(result.collectedAt)))
+  assert(!fields.some((f) => ["serial", "udid", "ODID", "diskSN"].includes(f.key)))
+})
+test("environment getters fail independently and unsupported new APIs are not evaluated", async () => {
+  // Inject throwing getters through the module mock, never enumerate arbitrary device properties.
+  const deviceInfo = { sdkApiVersion: 23, get brand() { throw new Error("unavailable") },
+    get kernelVersion() { throw new Error("must not read") },
+    apiAvailable() { throw new Error("must not call on API 23") } }
+  const { EnvironmentInfo } = load("EnvironmentInfo", {
+    "@kit.BasicServicesKit": { deviceInfo },
+    "@kit.AbilityKit": { bundleManager: { BundleFlag: {}, getBundleInfoForSelfSync() { throw new Error("bundle") } } },
+    "@kit.ArkWeb": { webview: { WebviewController: {} } },
+    "@kit.ArkTS": { util: {} },
+  })
+  const result = await new EnvironmentInfo({ resourceManager: { getRawFileContent() { throw new Error("resource") } } }).collect()
+  const fields = result.sections.flatMap((section) => section.fields)
+  assert.equal(fields.find((f) => f.key === "brand").status, "error")
+  assert.equal(fields.find((f) => f.key === "kernelVersion").status, "unsupported")
+  assert.equal(fields.find((f) => f.key === "sdkMinorApiVersion").status, "unsupported")
+  assert.equal(fields.find((f) => f.key === "bundleName").status, "error")
+  assert.equal(fields.find((f) => f.key === "compileSdkVersion").status, "error")
+  assert.equal(fields.find((f) => f.key === "activeWebEngine").status, "error")
 })

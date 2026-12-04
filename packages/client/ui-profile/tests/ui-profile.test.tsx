@@ -44,6 +44,10 @@ class MiniNode {
     toggle: vi.fn(),
     contains: () => false,
   }
+  readonly dataset: Record<string, string> = {}
+  getBoundingClientRect() {
+    return { x: 0, y: 0, top: 0, left: 0, right: 1280, bottom: 800, width: 1280, height: 800 }
+  }
   readonly attributes = new Map<string, string>()
   private readonly listeners = new Map<string, Set<(event: unknown) => void>>()
   private rawText = ""
@@ -219,6 +223,9 @@ function mountMiniDom() {
     },
   })
 
+  // Page refresh indicators are portalled to body, whose ownerDocument must match real DOM.
+  docElement.ownerDocument = docObj
+  body.ownerDocument = docObj
   ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
   ;(globalThis as Record<string, unknown>).window = fakeWin
   ;(globalThis as Record<string, unknown>).document = docObj

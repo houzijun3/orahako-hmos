@@ -412,3 +412,14 @@ pnpm run build
 npx cap sync
 cd android && ./gradlew verifyNativeComposition testDebugUnitTest
 ```
+
+## Harmony environment diagnostics
+
+`HarmonyEnvironmentInfo`, `EnvironmentSection`, and `EnvironmentField` describe the
+read-only `harmonyCall<HarmonyEnvironmentInfo>("app", "getEnvironmentInfo")` response.
+The host returns its capture timestamp and system/build/device/app/ArkWeb sections.
+Each field has a stable key, API source, scalar value or null, and an explicit status
+(`ok`, `not-provided`, `unsupported`, `error`, or `not-applicable`). Zero and false are
+valid values. This host method does not require a new native capability or change
+bridge protocol v1; call it only on Harmony. It never returns credentials or device
+identifiers. Web/browser diagnostics are collected separately by the profile plugin.

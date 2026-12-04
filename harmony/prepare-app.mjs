@@ -1,4 +1,5 @@
 import fs from "node:fs"
+import ts from "typescript"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -13,4 +14,15 @@ fs.mkdirSync(raw, { recursive: true })
 fs.rmSync(path.join(raw, "web"), { recursive: true, force: true })
 fs.cpSync(source, path.join(raw, "web"), { recursive: true })
 fs.copyFileSync(path.join(root, "harmony/bootstrap.js"), path.join(raw, "bootstrap.js"))
-console.log("Packaged the static application and document-start bridge")
+const localProfile = path.join(root, "harmony/app/build-profile.json5")
+const profileFile = fs.existsSync(localProfile) ? localProfile : path.join(root, "harmony/app/build-profile.template.json5")
+const { config: profile, error } = ts.readConfigFile(profileFile, (file) => fs.readFileSync(file, "utf8"))
+if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, "\n"))
+const product = profile.app.products.find((entry) => entry.name === "default")
+if (!product) throw new Error("Default Harmony build product is missing")
+const buildEnvironment = Object.fromEntries(["compileSdkVersion", "targetSdkVersion", "compatibleSdkVersion", "runtimeOS"].map((key) => {
+  if (typeof product[key] !== "string") throw new Error("Missing build environment field: " + key)
+  return [key, product[key]]
+}))
+fs.writeFileSync(path.join(raw, "environment-build.json"), JSON.stringify(buildEnvironment))
+console.log("Packaged the static application, build environment and document-start bridge")
