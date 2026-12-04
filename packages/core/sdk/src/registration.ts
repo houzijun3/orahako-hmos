@@ -1,4 +1,4 @@
-import type { Context } from "@cordisjs/core"
+import { CONTEXT_INTERNALS, type Context } from "./context"
 import type { PluginManifest } from "./manifest"
 import { isScopedPluginService, PLUGIN_SERVICE_SCOPE } from "./plugin"
 import type { PluginStorageService } from "./services"
@@ -18,7 +18,9 @@ export function resolvePluginStorage(
   const raw: unknown = ctx.get("storage")
   if (!raw) return undefined
   if (isScopedPluginService(raw)) {
-    const scoped = raw[PLUGIN_SERVICE_SCOPE](ctx, manifest)
+    const scoped = ctx[CONTEXT_INTERNALS].memoizeFacade("storage", raw, () =>
+      raw[PLUGIN_SERVICE_SCOPE](ctx, manifest)
+    )
     return isPluginStorageService(scoped) ? scoped : undefined
   }
   return isPluginStorageService(raw) ? raw : undefined
@@ -51,9 +53,8 @@ export function isPluginSlotService(value: unknown): value is PluginSlotService 
 
 /**
  * Reads the slot service visible to the registering plugin. When the kernel
- * isolated a scoped facade for a declared `slots` dependency it is used as-is;
- * a raw root service is bound to the caller's identity once. Root internals
- * remain private to the caller's own service resolution - never `ctx.root`.
+ * bound a scoped facade for a declared `slots` dependency it is used as-is;
+ * a raw root service is bound and memoized to the caller's identity once.
  */
 export function resolvePluginSlots(
   ctx: Context,
@@ -62,7 +63,9 @@ export function resolvePluginSlots(
   const raw: unknown = ctx.get("slots")
   if (!raw) return undefined
   if (isScopedPluginService(raw)) {
-    const scoped = raw[PLUGIN_SERVICE_SCOPE](ctx, manifest)
+    const scoped = ctx[CONTEXT_INTERNALS].memoizeFacade("slots", raw, () =>
+      raw[PLUGIN_SERVICE_SCOPE](ctx, manifest)
+    )
     return isPluginSlotService(scoped) ? scoped : undefined
   }
   return isPluginSlotService(raw) ? raw : undefined

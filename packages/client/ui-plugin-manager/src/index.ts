@@ -1,8 +1,6 @@
-import { Puzzle } from "lucide-react"
 import {
   definePlugin,
   getPlatform,
-  PLUGIN_API_VERSION,
   type MarketplaceIndex,
   type ObservableSource,
   type PluginEnvironmentSnapshot,
@@ -21,6 +19,7 @@ import {
   type PluginManagerTab,
 } from "./controller"
 import { pluginsDictionary, type PluginsDictionary } from "./dictionary"
+import { pluginManagerManifest, pluginManagerNavSpec } from "./meta"
 import {
   PluginDetailPage,
   type PluginDetailPageInject,
@@ -93,18 +92,7 @@ const STATIC_ENVIRONMENT_SOURCE: ObservableSource<PluginEnvironmentSnapshot> = {
 }
 
 export const pluginManagerPlugin = definePlugin({
-  manifest: {
-    id: "orahako.plugin-manager",
-    name: "插件管理",
-    version: "1.0.0",
-    apiVersion: PLUGIN_API_VERSION,
-    kind: "feature",
-    providerIndependent: true,
-    required: true,
-    entry: "index.js",
-    inject: ["ui", "slots", "router", "i18n", "storage", "pluginManager", "packageRuntime"],
-    description: "管理已安装插件、外部 ZIP 侧载、应用 Shell 选择与插件市场",
-  },
+  manifest: pluginManagerManifest,
   inject: ["ui", "slots", "router", "i18n", "storage", "pluginManager", "packageRuntime"] as const,
   apply(ctx) {
     const preferencesStore = pluginManagerPreferencesStore.create(ctx.storage)
@@ -133,6 +121,7 @@ export const pluginManagerPlugin = definePlugin({
         {
           id: "plugins-header-actions",
           slot: "shell.header.actions",
+          page: "plugins",
           dictionary: pluginsDictionary,
           store: preferencesStore,
           inject: (): PluginsHeaderActionsInject => ({
@@ -285,15 +274,7 @@ export const pluginManagerPlugin = definePlugin({
       PluginDetailPage
     )
 
-    ctx.ui.registerNavigation({
-      id: "plugins",
-      title: "插件",
-      titleKey: "title",
-      page: "plugins",
-      icon: Puzzle,
-      group: "account",
-      order: 90,
-    })
+    ctx.ui.registerNavigation(pluginManagerNavSpec)
   },
 })
 

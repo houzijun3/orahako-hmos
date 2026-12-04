@@ -38,8 +38,8 @@ export interface PluginAnalyticsService {
   ): Promise<AnalyticsTrackResult>
 }
 
-declare module "@cordisjs/core" {
-  interface Context {
+declare module "@orahako/sdk" {
+  interface OrahakoServiceMap {
     analytics: PluginAnalyticsService
   }
 }

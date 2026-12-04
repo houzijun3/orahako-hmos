@@ -29,9 +29,9 @@ export const STATIC_UNAVAILABLE_PROVIDER_SOURCE: ObservableSource<ProviderRuntim
 }
 
 /**
- * Optional services are captured for the lifetime of this registration. Cordis
- * restarts the plugin when they appear, are replaced, or disappear, so each
- * inject closure keeps observing one fixed facade pair.
+ * Optional services are captured for the lifetime of this registration. The
+ * kernel restarts the plugin when they appear, are replaced, or disappear, so
+ * each inject closure keeps observing one fixed facade pair.
  */
 export function buildMfaModalInject(
   provider: ProviderRuntimeService | undefined,

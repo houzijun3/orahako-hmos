@@ -1,26 +1,15 @@
-import { UserRound } from "lucide-react"
 import { refreshActiveQueries } from "@orahako/academic-kit"
 import { hasSlice, requireSlice, type StudentInfo } from "@orahako/academic-sdk"
-import { definePlugin, PLUGIN_API_VERSION, type PluginManifest } from "@orahako/sdk"
+import { definePlugin } from "@orahako/sdk"
 import { studentInfoDictionary, type StudentInfoDictionary } from "./dictionary"
+import { STUDENT_INFO_ID, studentInfoManifest, studentInfoNavSpec } from "./meta"
 import { StudentInfoPage, type StudentInfoPageInject, type StudentInfoPageProps } from "./page"
 
-export const STUDENT_INFO_PLUGIN_ID = "orahako.student-info"
+export const STUDENT_INFO_PLUGIN_ID = STUDENT_INFO_ID
 
 const LONG_TTL_MS = 1000 * 60 * 60 * 24 * 7
 
 export type { StudentInfoDictionary, StudentInfoPageInject, StudentInfoPageProps }
-
-const studentInfoManifest: PluginManifest = {
-  id: STUDENT_INFO_PLUGIN_ID,
-  name: "学生信息",
-  version: "1.0.0",
-  apiVersion: PLUGIN_API_VERSION,
-  kind: "feature",
-  entry: "index.js",
-  description: "个人学籍与身份信息",
-  inject: ["ui", "i18n", "provider", "session", "query"],
-}
 
 export const studentInfoPlugin = definePlugin({
   manifest: studentInfoManifest,
@@ -61,16 +50,7 @@ export const studentInfoPlugin = definePlugin({
       StudentInfoPage
     )
 
-    ui.registerNavigation({
-      id: "student-info",
-      title: "学生信息",
-      titleKey: "navTitle",
-      page: "index",
-      icon: UserRound,
-      group: "academic",
-      order: 70,
-      capability: "studentProfile",
-    })
+    ui.registerNavigation(studentInfoNavSpec)
 
     ctx.effect(() => () => {
       disposed = true

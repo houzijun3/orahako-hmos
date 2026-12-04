@@ -3,10 +3,6 @@
     "file": "client-only0.0.1.txt",
     "source": "https://raw.githubusercontent.com/facebook/react/v18.2.0/LICENSE"
   },
-  "@cordisjs/core@3.18.1": {
-    "file": "cordisjs-core3.18.1.txt",
-    "source": "https://raw.githubusercontent.com/cordiverse/cordis/master/LICENSE"
-  },
   "react-remove-scroll-bar@2.3.8": {
     "file": "react-remove-scroll-bar2.3.8.txt",
     "source": "https://raw.githubusercontent.com/theKashey/react-remove-scroll-bar/master/LICENSE"

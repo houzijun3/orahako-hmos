@@ -1,6 +1,6 @@
-import type { Context } from "@cordisjs/core"
 import type {
   ChildrenSpec,
+  Context,
   CookieJar,
   DerivedComponentProps,
   HttpRequest,
@@ -313,12 +313,8 @@ export interface AcademicServiceMap {
 
 declare module "@orahako/sdk" {
   interface OrahakoServiceMap extends AcademicServiceMap {}
-}
 
-declare module "@cordisjs/core" {
-  interface Context extends AcademicServiceMap {}
-
-  interface Events {
+  interface OrahakoEventMap {
     "session/changed"(snapshot: SessionSnapshot): void
     "session/expired"(snapshot: SessionSnapshot): void
     "provider/changed"(snapshot: ProviderRuntimeSnapshot): void

@@ -13,7 +13,7 @@ Types、BinaryFiles、Directories、Vault、SerialQueue、Files。
 本次增加/调整了独立应用命名空间、加密存储失败处理和文件导出返回值。
 未复制旧工程签名配置、证书、profile、密钥、用户凭证或设备数据。
 
-Network、NativeHost、ArkWeb 页面和文档起始桥用于本次 Cordis/0.15 移植，
+Network、NativeHost、ArkWeb 页面和文档起始桥用于本次 Orahako 0.15 移植，
 按本项目的能力清单及 HTTP 单跳/CookieJar 契约实现。
 
 开发工具、HarmonyOS SDK、DevEco、Node、pnpm 及第三方依赖保持各自许可证，

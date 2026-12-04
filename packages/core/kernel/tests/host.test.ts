@@ -52,7 +52,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("PluginHost Cordis-native boot, bundles, and recovery", () => {
+describe("PluginHost boot, bundles, and recovery", () => {
   it("boots out-of-order composition plugins (consumer listed before provider) without polling", async () => {
     const order: string[] = []
 
@@ -1357,6 +1357,284 @@ describe("PluginHost Cordis-native boot, bundles, and recovery", () => {
       expect(host.runtime.get(optionalProvider.manifest.id)?.status).toBe("active")
       expect(host.runtime.get(consumer.manifest.id)?.status).toBe("active")
       expect(observed).toEqual(["https://telemetry.example"])
+    } finally {
+      await host.dispose()
+    }
+  })
+
+  it("retries platform module loading after a transient rejection", async () => {
+    const loadPlatformModules = vi
+      .fn<() => Promise<Readonly<Record<string, object>>>>()
+      .mockRejectedValueOnce(new Error("temporary module failure"))
+      .mockResolvedValueOnce({})
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-module-retry",
+        composition: { id: "test.module-retry", version: 1, defaults: {}, plugins: [] },
+        plugins: [],
+      },
+      {
+        loadPlatformModules,
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+    const resolveModules = (Reflect.get(host, "resolveHostModules") as () => Promise<unknown>).bind(
+      host
+    )
+
+    try {
+      await expect(resolveModules()).rejects.toThrow("temporary module failure")
+      await expect(resolveModules()).resolves.toBeDefined()
+      expect(loadPlatformModules).toHaveBeenCalledTimes(2)
+    } finally {
+      await host.dispose()
+    }
+  })
+
+  it("does not publish late platform modules after host disposal", async () => {
+    const loaded = Promise.withResolvers<Readonly<Record<string, object>>>()
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-module-dispose",
+        composition: { id: "test.module-dispose", version: 1, defaults: {}, plugins: [] },
+        plugins: [],
+      },
+      {
+        loadPlatformModules: () => loaded.promise,
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+    const resolveModules = (Reflect.get(host, "resolveHostModules") as () => Promise<unknown>).bind(
+      host
+    )
+    const pending = resolveModules()
+    const disposal = host.dispose()
+    loaded.resolve({})
+
+    await expect(pending).rejects.toThrow("Plugin host has been disposed")
+    await disposal
+    expect(Reflect.get(host, "hostModules")).toBeUndefined()
+  })
+
+  it("coalesces UI notifications until every asynchronous plugin in a mount group finishes", async () => {
+    const pages: string[] = []
+    let batchDepth = 0
+    let batchDirty = false
+    let notifications = 0
+    const publish = () => {
+      if (batchDepth > 0) batchDirty = true
+      else notifications += 1
+    }
+    const uiRegistry = {
+      beginBatch() {
+        batchDepth += 1
+        let ended = false
+        return () => {
+          if (ended) return
+          ended = true
+          batchDepth -= 1
+          if (batchDepth === 0 && batchDirty) {
+            batchDirty = false
+            notifications += 1
+          }
+        }
+      },
+      [SdkNamespace.PLUGIN_SERVICE_SCOPE]: (_ctx: unknown, manifest: PluginManifest) => ({
+        registerPage: (spec: { id: string }) => {
+          pages.push(`${manifest.id}:${spec.id}`)
+          publish()
+          return () => {}
+        },
+        registerNavigation: () => () => {},
+        registerTheme: () => () => {},
+        registerShell: () => () => {},
+      }),
+    }
+    const uiPlugin = definePlugin({
+      manifest: makeManifest("test.ui", { kind: "runtime", provides: ["ui"] }),
+      apply(ctx) {
+        ctx.set("ui", uiRegistry as never)
+      },
+    })
+    const asyncPage = (id: string) =>
+      definePlugin({
+        manifest: makeManifest(id, { inject: ["ui"] }),
+        inject: ["ui"] as const,
+        async apply(ctx) {
+          await Promise.resolve()
+          await Promise.resolve()
+          ctx.ui.registerPage({ id: "index", route: id }, () => null)
+        },
+      })
+    const first = asyncPage("test.async-first")
+    const second = asyncPage("test.async-second")
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-async-batch",
+        composition: {
+          id: "test.async-batch",
+          version: 1,
+          defaults: {},
+          plugins: [
+            { id: uiPlugin.manifest.id, protected: true },
+            { id: first.manifest.id },
+            { id: second.manifest.id },
+          ],
+        },
+        plugins: [uiPlugin, first, second],
+      },
+      {
+        platformModules: {},
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+
+    try {
+      await host.bootstrap()
+      expect(pages).toHaveLength(2)
+      expect(batchDepth).toBe(0)
+      expect(notifications).toBe(1)
+    } finally {
+      await host.dispose()
+    }
+  })
+
+  it("registers static pages/nav for defineLazyPlugin without loading chunks until activatePlugin, and defers loadPlatformModules", async () => {
+    let chunkLoaded = 0
+    let realApplied = 0
+    let platformLoaded = 0
+
+    const uiPlugin = definePlugin({
+      manifest: makeManifest("app.ui", { kind: "runtime", provides: ["ui"] }),
+      apply(ctx) {
+        const pages = new Map<
+          string,
+          { id: string; pluginId: string; route?: string; component: unknown }
+        >()
+        const navs = new Map<string, { id: string; pluginId: string; page: string }>()
+        const registry = {
+          [SdkNamespace.PLUGIN_SERVICE_SCOPE]: (
+            c: SdkNamespace.Context,
+            m: SdkNamespace.PluginManifest
+          ) => ({
+            state: SdkNamespace.createObservableSource({
+              pages: [],
+              navigation: [],
+              themes: [],
+              shells: [],
+            }),
+            getSnapshot: () => ({
+              pages: Array.from(pages.values()),
+              navigation: Array.from(navs.values()),
+              themes: [],
+              shells: [],
+            }),
+            subscribe: () => () => {},
+            registerPage: (spec: { id: string; route?: string }, comp: unknown) =>
+              SdkNamespace.trackPluginRegistration(c, () => {
+                const key = `${m.id}:${spec.id}`
+                pages.set(key, { id: spec.id, pluginId: m.id, route: spec.route, component: comp })
+                return () => pages.delete(key)
+              }),
+            registerNavigation: (spec: { id: string; page: string }) =>
+              SdkNamespace.trackPluginRegistration(c, () => {
+                const key = `${m.id}:${spec.id}`
+                navs.set(key, { id: spec.id, pluginId: m.id, page: spec.page })
+                return () => navs.delete(key)
+              }),
+            registerTheme: () => () => {},
+            registerShell: () => () => {},
+          }),
+          getSnapshot: () => ({
+            pages: Array.from(pages.values()),
+            navigation: Array.from(navs.values()),
+            themes: [],
+            shells: [],
+          }),
+        }
+        ctx.set("ui", registry as never)
+      },
+    })
+
+    const realFeature = definePlugin({
+      manifest: makeManifest("app.lazy-feature", { inject: ["ui"] }),
+      inject: ["ui"] as const,
+      apply(ctx) {
+        realApplied += 1
+        ctx.ui.registerPage({ id: "index", route: "lazy-feature" }, () => "REAL_PAGE")
+        ctx.ui.registerNavigation({
+          id: "lazy-feature",
+          page: "index",
+          title: "Lazy",
+          icon: () => null,
+          group: "main",
+        })
+      },
+    })
+
+    const lazyFeature = SdkNamespace.defineLazyPlugin({
+      manifest: realFeature.manifest,
+      pages: [{ id: "index", route: "lazy-feature", title: "Lazy" }],
+      navigation: [
+        { id: "lazy-feature", page: "index", title: "Lazy", icon: () => null, group: "main" },
+      ],
+      async load() {
+        chunkLoaded += 1
+        if (chunkLoaded === 1) throw new Error("temporary chunk failure")
+        return { default: realFeature }
+      },
+    })
+
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-lazy",
+        composition: {
+          id: "test.lazy",
+          version: 1,
+          defaults: {},
+          plugins: [{ id: uiPlugin.manifest.id, protected: true }, { id: lazyFeature.manifest.id }],
+        },
+        plugins: [uiPlugin, lazyFeature],
+      },
+      {
+        loadPlatformModules: async () => {
+          platformLoaded += 1
+          return { "@orahako/sdk": SdkNamespace }
+        },
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+
+    try {
+      await host.bootstrap()
+      // No external plugins installed -> platformModules loader was never called!
+      expect(platformLoaded).toBe(0)
+      // Lazy chunk was never loaded on boot, yet stub route and navigation are live!
+      expect(chunkLoaded).toBe(0)
+      expect(realApplied).toBe(0)
+      expect(host.ui?.getSnapshot().pages).toHaveLength(1)
+      expect(host.ui?.getSnapshot().navigation).toHaveLength(1)
+
+      await host.activatePlugin("app.lazy-feature")
+      expect(chunkLoaded).toBe(1)
+      expect(realApplied).toBe(0)
+      expect(host.loadErrors.get("app.lazy-feature")).toBe("temporary chunk failure")
+
+      // Re-entering the route retries a rejected chunk instead of caching it forever.
+      await host.activatePlugin("app.lazy-feature")
+      expect(chunkLoaded).toBe(2)
+      expect(realApplied).toBe(1)
+      expect(host.ui?.getSnapshot().pages).toHaveLength(1)
+      expect((host.ui?.getSnapshot().pages[0]?.component as () => unknown)?.()).toBe("REAL_PAGE")
+
+      // Idempotent activation does not reload or remount
+      await host.activatePlugin("app.lazy-feature")
+      expect(chunkLoaded).toBe(2)
+      expect(realApplied).toBe(1)
     } finally {
       await host.dispose()
     }

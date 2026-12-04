@@ -1,4 +1,3 @@
-import { DoorOpen } from "lucide-react"
 import {
   hasSlice,
   requireSlice,
@@ -13,13 +12,7 @@ import {
   type TermCalendar,
 } from "@orahako/academic-sdk"
 import { createMinuteClockSource, createParameterizedQuerySource } from "@orahako/academic-kit"
-import {
-  definePlugin,
-  PLUGIN_API_VERSION,
-  type PluginManifest,
-  type NetworkTaskHandle,
-  type RouteLocation,
-} from "@orahako/sdk"
+import { definePlugin, type NetworkTaskHandle, type RouteLocation } from "@orahako/sdk"
 import type {
   FreeRoomQuerySlot,
   RoomAvailability,
@@ -32,6 +25,7 @@ import {
   type BuildingScanStatus,
 } from "./building-scanner"
 import { freeRoomsDictionary, type FreeRoomsDictionary } from "./dictionary"
+import { FREE_ROOMS_ID, FREE_ROOMS_INJECT, freeRoomsManifest, freeRoomsNavSpec } from "./meta"
 import {
   FreeRoomsHeaderActions,
   FreeRoomsPage,
@@ -51,7 +45,7 @@ import {
   type SelectedFreeRoom,
 } from "./store"
 
-export const FREE_ROOMS_PLUGIN_ID = "orahako.free-rooms"
+export const FREE_ROOMS_PLUGIN_ID = FREE_ROOMS_ID
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -82,29 +76,6 @@ export type {
   RoomAvailabilityStatus,
   SelectedFreeRoom,
   TimePreset,
-}
-
-const FREE_ROOMS_INJECT = [
-  "ui",
-  "slots",
-  "router",
-  "i18n",
-  "storage",
-  "provider",
-  "session",
-  "query",
-  "http",
-] as const
-
-const freeRoomsManifest: PluginManifest = {
-  id: FREE_ROOMS_PLUGIN_ID,
-  name: "空教室",
-  version: "1.0.0",
-  apiVersion: PLUGIN_API_VERSION,
-  kind: "feature",
-  entry: "index.js",
-  description: "按教学楼与时段快速查找当前空闲的自习教室",
-  inject: [...FREE_ROOMS_INJECT],
 }
 
 export const freeRoomsPlugin = definePlugin({
@@ -330,6 +301,7 @@ export const freeRoomsPlugin = definePlugin({
         {
           id: "free-rooms-header-actions",
           slot: "shell.header.actions",
+          page: "index",
           dictionary: freeRoomsDictionary,
           store: viewStore,
           inject: (): FreeRoomsHeaderActionsInject => ({
@@ -382,16 +354,7 @@ export const freeRoomsPlugin = definePlugin({
       FreeRoomsPage
     )
 
-    ui.registerNavigation({
-      id: "free-rooms",
-      title: "空教室",
-      titleKey: "title",
-      page: "index",
-      icon: DoorOpen,
-      group: "academic",
-      order: 40,
-      capability: "schoolSchedule",
-    })
+    ui.registerNavigation(freeRoomsNavSpec)
 
     ctx.effect(() => () => {
       disposed = true

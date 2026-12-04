@@ -1,6 +1,5 @@
-import { Lightbulb } from "lucide-react"
 import { refreshActiveQueries } from "@orahako/academic-kit"
-import { definePlugin, PLUGIN_API_VERSION, type PluginManifest } from "@orahako/sdk"
+import { definePlugin } from "@orahako/sdk"
 import {
   createCreditsController,
   type CreditsController,
@@ -11,10 +10,11 @@ import {
 } from "./controller"
 import { creditsDictionary, type CreditsDictionary } from "./dictionary"
 import { CreditsHeaderActions, type CreditsHeaderActionsInject } from "./header-actions"
+import { CREDITS_ID, creditsManifest, creditsNavSpec } from "./meta"
 import { CreditsPage, type CreditsPageInject, type CreditsPageProps } from "./page"
 import "./slots"
 
-export const CREDITS_PLUGIN_ID = "orahako.credits"
+export const CREDITS_PLUGIN_ID = CREDITS_ID
 
 const ONE_HOUR_TTL_MS = 1000 * 60 * 60
 const SIX_HOUR_TTL_MS = 1000 * 60 * 60 * 6
@@ -29,17 +29,6 @@ export type {
   CreditsTab,
   CreditsUiState,
   CreditsUiStoreInstance,
-}
-
-const creditsManifest: PluginManifest = {
-  id: CREDITS_PLUGIN_ID,
-  name: "双创学分",
-  version: "1.0.0",
-  apiVersion: PLUGIN_API_VERSION,
-  kind: "feature",
-  entry: "index.js",
-  description: "创新创业学分汇总、申报记录、认定记录与竞赛活动库查询",
-  inject: ["ui", "slots", "router", "i18n", "provider", "session", "query"],
 }
 
 export const creditsPlugin = definePlugin({
@@ -67,6 +56,7 @@ export const creditsPlugin = definePlugin({
         {
           id: "credits-header-actions",
           slot: "shell.header.actions",
+          page: "index",
           dictionary: creditsDictionary,
           store: controller.uiStore,
           inject: (): CreditsHeaderActionsInject => ({
@@ -106,16 +96,7 @@ export const creditsPlugin = definePlugin({
       CreditsPage
     )
 
-    ui.registerNavigation({
-      id: "credits",
-      title: "双创学分",
-      titleKey: "credits.nav",
-      page: "index",
-      icon: Lightbulb,
-      group: "platform",
-      order: 20,
-      capability: "credits",
-    })
+    ui.registerNavigation(creditsNavSpec)
 
     ctx.effect(() => () => {
       controller.dispose()

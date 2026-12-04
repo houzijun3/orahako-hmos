@@ -13,7 +13,7 @@ powershell -ExecutionPolicy Bypass -File ./harmony/deveco.ps1 -Action Open
 
 DevEco 打开的是当前源码内的 `harmony/app`，实际编译也在此目录。
 不要继续编辑 `E:/CodexBuild/orahako-harmony`；它仅是早期编译副本。
-React/Cordis 页面仍在仓库根目录的 app/packages 中，ArkTS 宿主在 harmony/app 中。
+React/插件页面仍在仓库根目录的 app/packages 中，ArkTS 宿主在 harmony/app 中。
 需要编辑 Web 文件时可通过 IDE 的 Open File 打开对应源码。
 
 在 DevEco 内置 Terminal（默认位于 harmony/app）启动 Codex：

@@ -46,6 +46,18 @@ function discoverWorkspaceAliases(): Array<{ find: RegExp; replacement: string }
       if (typeof pkgName !== "string" || !pkgName.startsWith("@orahako/")) continue
 
       const escapedName = escapeRegExp(pkgName)
+      const exportsField = parsed.exports
+      if (isRecord(exportsField)) {
+        for (const [subpath, target] of Object.entries(exportsField)) {
+          if (subpath === "." || subpath === "./package.json" || !subpath.startsWith("./")) continue
+          if (typeof target !== "string") continue
+          const escapedSubpath = escapeRegExp(subpath.slice(2))
+          aliases.push({
+            find: new RegExp(`^${escapedName}/${escapedSubpath}$`),
+            replacement: join(pkgDir, target.replace(/^\.\//, "")),
+          })
+        }
+      }
       aliases.push(
         {
           find: new RegExp(`^${escapedName}$`),

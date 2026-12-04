@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import "./test-contract"
 import {
+  CONTEXT_INTERNALS,
   Context,
   definePlugin,
   PLUGIN_API_VERSION,
@@ -46,7 +47,7 @@ function readFacadeLabel(value: unknown): string | undefined {
   return undefined
 }
 
-describe("PluginRuntime Cordis fiber waiting & lifecycle", () => {
+describe("PluginRuntime waiting & lifecycle", () => {
   it("mounts consumers in waiting state when injected services are absent and wakes them when provided", async () => {
     const runtime = new PluginRuntime()
     const applied: unknown[] = []
@@ -60,7 +61,7 @@ describe("PluginRuntime Cordis fiber waiting & lifecycle", () => {
       "builtin"
     )
 
-    // No PluginDependencyError thrown! Fiber mounts and waits natively in Cordis.
+    // No PluginDependencyError thrown; consumer mounts in waiting state.
     runtime.start(consumerManifest.id)
     expect(runtime.get(consumerManifest.id)?.status).toBe("waiting")
     expect(applied).toEqual([])
@@ -192,7 +193,7 @@ describe("PluginRuntime Cordis fiber waiting & lifecycle", () => {
     runtime.dispose()
   })
 
-  it("validates configSchema with Ajv defaults and asserts declared provides after apply settles", async () => {
+  it("validates configSchema with defaults and asserts declared provides after apply settles", async () => {
     const runtime = new PluginRuntime()
     let receivedConfig: unknown
 
@@ -322,13 +323,13 @@ describe("PluginRuntime Cordis fiber waiting & lifecycle", () => {
     runtime.stop(base.id)
     expect(runtime.get(dependent.id)?.status).toBe("disabled")
 
-    // Repeated start/stop never leaks Cordis registry entries
-    const baseline = runtime.context.registry.size
+    // Repeated start/stop never leaks plugin table entries
+    const baseline = runtime.getSnapshot().length
     for (let i = 0; i < 5; i++) {
       runtime.start(base.id)
       runtime.stop(base.id)
     }
-    expect(runtime.context.registry.size).toBe(baseline)
+    expect(runtime.getSnapshot().length).toBe(baseline)
     runtime.dispose()
   })
 
@@ -447,7 +448,7 @@ describe("PluginRuntime Cordis fiber waiting & lifecycle", () => {
     runtime.dispose()
   })
 
-  it("waits for an async disposer before Cordis auto-restart applies the next generation", async () => {
+  it("waits for an async disposer before auto-restart applies the next generation", async () => {
     const runtime = new PluginRuntime()
     const releaseCleanup = Promise.withResolvers<void>()
     const cleanupStarted = Promise.withResolvers<void>()
@@ -475,7 +476,7 @@ describe("PluginRuntime Cordis fiber waiting & lifecycle", () => {
     await runtime.startAndWait(manifest.id)
     expect(starts).toBe(1)
 
-    // A required-service replacement disposes and restarts the Cordis scope.
+    // A required-service replacement disposes and restarts the plugin scope.
     releaseFirst()
     const releaseSecond = runtime.context.set("ui", new LabelledRootService("second"))
     await cleanupStarted.promise
@@ -723,6 +724,52 @@ describe("PluginRuntime Cordis fiber waiting & lifecycle", () => {
     await runtime.dispose()
   })
 
+  it("disposes a cascaded consumer scope before its own first-value service notification", async () => {
+    const runtime = new PluginRuntime()
+    let applies = 0
+    let activeRegistrations = 0
+
+    const appearanceProvider = definePlugin({
+      manifest: makeManifest("example.cascading-appearance", {
+        kind: "runtime",
+        provides: ["appearance"],
+      }),
+      optionalInject: ["native"] as const,
+      apply(ctx) {
+        ctx.set("appearance", { nativeReady: Boolean(ctx.native) } as never)
+      },
+    })
+    const consumer = definePlugin({
+      manifest: makeManifest("example.cascading-shell", {
+        inject: ["native", "appearance"],
+      }),
+      inject: ["native", "appearance"] as const,
+      apply(ctx) {
+        applies += 1
+        activeRegistrations += 1
+        if (activeRegistrations > 1) {
+          throw new Error("Plugin UI contribution already registered: example.shell:default")
+        }
+        ctx.effect(() => () => {
+          activeRegistrations -= 1
+        })
+      },
+    })
+
+    runtime.register(appearanceProvider, "builtin")
+    runtime.register(consumer, "builtin")
+    await runtime.startAndWait(appearanceProvider.manifest.id)
+    const pending = runtime.startAndWait(consumer.manifest.id)
+    runtime.context.set("native", { platform: "android" } as never)
+    await pending
+
+    expect(applies).toBe(2)
+    expect(activeRegistrations).toBe(1)
+    expect(runtime.get(consumer.manifest.id)?.status).toBe("active")
+    expect(runtime.get(consumer.manifest.id)?.error).toBeUndefined()
+    await runtime.dispose()
+  })
+
   it("does not abort startAndWait when an optional service arrives while the consumer is waiting on required services", async () => {
     const runtime = new PluginRuntime()
     const releaseBase = Promise.withResolvers<void>()
@@ -810,6 +857,82 @@ describe("PluginRuntime Cordis fiber waiting & lifecycle", () => {
     expect(runtime.get(consumer.manifest.id)?.status).toBe("active")
     expect(observed).toEqual([undefined, "late-ui"])
     firstAttemptGate.resolve()
+    await runtime.dispose()
+  })
+
+  it("does not let a pending apply revive a plugin after a scoped error", async () => {
+    const runtime = new PluginRuntime()
+    const gate = Promise.withResolvers<void>()
+    const manifest = makeManifest("example.scoped-error")
+    let scopedCtx: Context | undefined
+
+    runtime.register(
+      manifest,
+      async (ctx) => {
+        scopedCtx = ctx
+        await gate.promise
+      },
+      "builtin"
+    )
+
+    const waiting = runtime.startAndWait(manifest.id)
+    const rejection = expect(waiting).rejects.toThrow("watcher failed")
+    scopedCtx![CONTEXT_INTERNALS].reportError(new Error("watcher failed"))
+    await rejection
+    expect(runtime.get(manifest.id)?.status).toBe("failed")
+
+    gate.resolve()
+    await runtime.flush()
+    expect(runtime.get(manifest.id)?.status).toBe("failed")
+    expect(runtime.get(manifest.id)?.error).toBe("watcher failed")
+    await runtime.dispose()
+  })
+
+  it("fails startup and releases the whole child scope when a scoped factory throws", async () => {
+    const runtime = new PluginRuntime()
+    const dispose = vi.fn()
+    const manifest = makeManifest("example.factory-error", { inject: ["ui"] })
+    runtime.context.set("ui", {
+      [PLUGIN_SERVICE_SCOPE](ctx: Context) {
+        ctx.on("dispose", dispose)
+        throw new Error("factory failed")
+      },
+    })
+    runtime.register(manifest, () => {}, "builtin")
+
+    await expect(runtime.startAndWait(manifest.id)).rejects.toThrow("factory failed")
+    expect(runtime.get(manifest.id)?.status).toBe("failed")
+    expect(runtime.get(manifest.id)?.error).toBe("factory failed")
+    expect(dispose).toHaveBeenCalledOnce()
+    await runtime.dispose()
+  })
+
+  it("contains scoped factory errors during required-service remounts without leaking listeners", async () => {
+    const runtime = new PluginRuntime()
+    const listener = vi.fn()
+    const manifest = makeManifest("example.factory-remount", { inject: ["ui"] })
+    let shouldFail = false
+    const service = {
+      [PLUGIN_SERVICE_SCOPE](ctx: Context) {
+        ctx.on("test/scoped-service", listener)
+        if (shouldFail) throw new Error("replacement factory failed")
+        return { label: "ready" }
+      },
+    }
+    const release = runtime.context.set("ui", service)
+    runtime.register(manifest, () => {}, "builtin")
+    await runtime.startAndWait(manifest.id)
+
+    runtime.context.emit("test/scoped-service")
+    expect(listener).toHaveBeenCalledOnce()
+    shouldFail = true
+    release()
+    expect(() => runtime.context.set("ui", service)).not.toThrow()
+
+    expect(runtime.get(manifest.id)?.status).toBe("failed")
+    expect(runtime.get(manifest.id)?.error).toBe("replacement factory failed")
+    runtime.context.emit("test/scoped-service")
+    expect(listener).toHaveBeenCalledOnce()
     await runtime.dispose()
   })
 })

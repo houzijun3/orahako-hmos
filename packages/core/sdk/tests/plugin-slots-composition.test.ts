@@ -72,10 +72,8 @@ describe("definePlugin static context narrowing & HTTP pipeline/effects", () => 
         void ctx.effect
         void ctx.on
         void ctx.once
+        void ctx.off
         void ctx.emit
-        void ctx.parallel
-        void ctx.serial
-        void ctx.bail
         void config.pageLimit
 
         if (false) {
@@ -126,9 +124,9 @@ describe("definePlugin static context narrowing & HTTP pipeline/effects", () => 
     const root = new Context()
     await root.start()
 
-    // The SDK must not install a waterfall onto Cordis prototypes.
+    // The SDK must not install a waterfall onto Context prototypes.
     expect(Object.prototype.hasOwnProperty.call(root, "waterfall")).toBe(false)
-    expect(Object.prototype.hasOwnProperty.call(root.lifecycle, "waterfall")).toBe(false)
+    expect(Object.prototype.hasOwnProperty.call(Context.prototype, "waterfall")).toBe(false)
 
     const fork = root.plugin((ctx) => {
       ctx.on("http/request", async (req) => ({

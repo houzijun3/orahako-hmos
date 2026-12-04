@@ -341,6 +341,7 @@ export const gradesPlugin = definePlugin({
         {
           id: "grades-header-actions",
           slot: "shell.header.actions",
+          page: "index",
           dictionary: gradesDictionary,
           store: viewStore,
           inject: (): GradesHeaderActionsInject => ({

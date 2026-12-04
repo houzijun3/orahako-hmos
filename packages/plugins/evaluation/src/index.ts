@@ -162,6 +162,7 @@ export const evaluationPlugin = definePlugin({
         {
           id: "evaluation-header-actions",
           slot: "shell.header.actions",
+          page: "index",
           dictionary: evaluationDictionary,
           store: viewStore,
           inject: (): EvaluationHeaderActionsInject => ({

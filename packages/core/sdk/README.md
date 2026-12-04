@@ -50,7 +50,7 @@ The kernel rejects unsafe paths, duplicate files, missing declared files and
 invalid UTF-8 in the manifest. Default limits are 20 MiB for the ZIP, 8 MiB per
 file, 32 MiB total uncompressed, 512 files and 64 KiB for `manifest.json`.
 
-- `inject` names required Cordis root services. A missing service prevents `apply`
+- `inject` names required root services. A missing service prevents `apply`
   from running.
 - `provides` names services that `apply` must publish with `ctx.set`.
 - `requires` names plugin IDs and SemVer ranges; it is distinct from `inject`.
@@ -149,7 +149,7 @@ A rejected `onRefresh` is swallowed by the host, so surface failures from the pa
 Page, Shell, Slot and settings components receive derived props, not `ctx`.
 Their registrations can declare `dictionary`, `children`, `store` and `inject`
 as needed. `inject` is a zero-argument closure that captures only services explicitly declared by
-the plugin; it does not receive a full Cordis `Context`. The sole `ui-renderer` derives four shares:
+the plugin; it does not receive a full `Context`. The sole `ui-renderer` derives four shares:
 
 1. **Runtime share**: owner-supplied props, scoped typed translator `t`, and `locale`.
 2. **Child render share** — only the declared `renderSlot` and
@@ -213,7 +213,7 @@ exposes `packageRuntime.preferenceState` (a `PluginHostPreferenceSnapshot` with 
 `activeShell` / `activeTheme` / `startupPage`), plus corresponding getters and setters.
 `OrahakoApp` subscribes to that snapshot, so changes made by other plugins apply immediately.
 An unset `startupPage` falls back to `composition.defaults.landing`. Color mode (`light` / `dark` /
-`system`) and `.dark` document synchronization are provided by the shared `appearance` Cordis
+`system`) and `.dark` document synchronization are provided by the shared `appearance` runtime
 service (`optionalInject: ["appearance"]`), while native WebView safe-area and deep-link listeners
 live in `orahako.runtime.native-lifecycle`, keeping replacement shells pure UI. Shells and settings
 must not keep duplicate preference stores. When `activeTheme` is unset or empty, no theme is
@@ -266,10 +266,9 @@ Call `ctx.http.send` for platform transport (including `FormData` request bodies
 and register middleware with `ctx.on("http/request", handler)` or
 `ctx.on("http/response", handler)` in `apply`. Long-running network or download
 tasks can report progress to the shared top-bar activity strip via `ctx.http.activity`.
-The runtime uses the explicit `runHttpRequestPipeline` and
-`runHttpResponsePipeline` helpers around transport, with the effective request supplied to
-response handlers. These local pipelines do not modify Cordis prototypes. A handler can return
-a replacement; returning `undefined` preserves the current value.
+The runtime runs `runHttpRequestPipeline` and `runHttpResponsePipeline` around transport, with the
+effective request supplied to response handlers. A handler can return a replacement; returning
+`undefined` preserves the current value.
 
 Use `ctx.native.capabilities` to discover (`list`, `has`), acquire and invoke
 versioned capabilities. `acquire` returns a release function. Handle missing Web

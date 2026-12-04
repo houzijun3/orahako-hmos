@@ -1,17 +1,21 @@
 import semver from "semver"
 import {
   composeApplication,
+  CONTEXT_INTERNALS,
   createObservableSource,
   isAppVersionCompatible,
   getPlatform,
   assertPluginPlatform,
   platformFetch,
+  isLazyDefinedPlugin,
   resolveMarketUrls,
   selectCompatibleRelease,
   validatePluginManifest,
   type AppComposition,
   type CompositionPlugin,
   type CompositionSource,
+  type Context,
+  type LazyDefinedPlugin,
   type MarketplaceIndex,
   type MarketplaceRelease,
   type PluginAppearanceService,
@@ -241,7 +245,8 @@ export function createPluginHostPreferences(
 }
 
 export interface PluginHostOptions {
-  readonly platformModules: Readonly<Record<string, object>>
+  readonly platformModules?: Readonly<Record<string, object>>
+  readonly loadPlatformModules?: () => Promise<Readonly<Record<string, object>>>
   readonly packages?: PluginPackageStore
   readonly preferences?: PluginHostPreferences
   readonly bootFinishDelayMs?: number
@@ -261,14 +266,19 @@ export class PluginHost {
   private bootstrapPromise?: Promise<void>
   private disposal?: Promise<void>
   private hostModules?: HostModuleRegistry
+  private hostModulesPromise?: Promise<HostModuleRegistry>
   private unsubscribeRuntime?: () => void
   private bootFinishTimer?: ReturnType<typeof globalThis.setTimeout>
-  private readonly platformModules: Readonly<Record<string, object>>
+  private readonly platformModules?: Readonly<Record<string, object>>
+  private readonly loadPlatformModules?: () => Promise<Readonly<Record<string, object>>>
   private readonly bootFinishDelayMs: number
   private readonly pluginStartTimeoutMs: number
   private readonly external = new Map<string, LoadedExternalPlugin>()
   private readonly styleElements = new Map<string, HTMLStyleElement[]>()
   private readonly compositionPlugins: ReadonlyMap<string, CompositionPlugin>
+  private readonly resolvedCompositionConfigs: ReadonlyMap<string, Record<string, unknown>>
+  private readonly lazyUnactivated = new Map<string, LazyDefinedPlugin>()
+  private readonly activatingPlugins = new Map<string, Promise<void>>()
   private readonly installFlights = new Map<string, Promise<PluginManifest>>()
   private readonly installingSource = createObservableSource<readonly string[]>([])
   private readonly environmentSource = createObservableSource<{
@@ -289,7 +299,7 @@ export class PluginHost {
     this.appVersion = source.appVersion
     this.appBuild = source.appBuild
     this.composition = composeApplication(source.composition, source.layers)
-    validateCompositionSource({
+    this.resolvedCompositionConfigs = validateCompositionSource({
       appVersion: source.appVersion,
       appBuild: source.appBuild,
       composition: this.composition,
@@ -297,6 +307,7 @@ export class PluginHost {
     })
     this.compositionPlugins = new Map(source.plugins.map((plugin) => [plugin.manifest.id, plugin]))
     this.platformModules = options.platformModules
+    this.loadPlatformModules = options.loadPlatformModules
     this.packages = options.packages ?? new PluginPackageStore()
     this.preferences = options.preferences ?? createPluginHostPreferences()
     this.bootFinishDelayMs = options.bootFinishDelayMs ?? 2000
@@ -633,9 +644,116 @@ export class PluginHost {
 
   getHostModules(): HostModuleRegistry {
     if (!this.hostModules) {
-      this.hostModules = createHostModuleRegistry(this.platformModules)
+      this.hostModules = createHostModuleRegistry(this.platformModules ?? {})
     }
     return this.hostModules
+  }
+
+  private async resolveHostModules(): Promise<HostModuleRegistry> {
+    if (this.hostModules) return this.hostModules
+    if (!this.loadPlatformModules) return this.getHostModules()
+    if (!this.hostModulesPromise) {
+      const pending = this.loadPlatformModules().then((loaded) => {
+        if (this.disposal) throw new Error("Plugin host has been disposed")
+        if (this.hostModules) return this.hostModules
+        this.hostModules = createHostModuleRegistry(loaded)
+        return this.hostModules
+      })
+      this.hostModulesPromise = pending
+      void pending.catch(() => {
+        if (this.hostModulesPromise === pending) this.hostModulesPromise = undefined
+      })
+    }
+    return this.hostModulesPromise
+  }
+
+  activatePlugin(id: string): Promise<void> {
+    if (!this.lazyUnactivated.has(id) || this.disposal) return Promise.resolve()
+    const inFlight = this.activatingPlugins.get(id)
+    if (inFlight) return inFlight
+
+    const task = this.activateLazyPluginInternal(id).finally(() => {
+      if (this.activatingPlugins.get(id) === task) {
+        this.activatingPlugins.delete(id)
+      }
+    })
+    this.activatingPlugins.set(id, task)
+    return task
+  }
+
+  private async activateLazyPluginInternal(id: string): Promise<void> {
+    const lazyPlugin = this.lazyUnactivated.get(id)
+    if (!lazyPlugin || this.disposal) return
+
+    try {
+      const definition = await lazyPlugin.load()
+      if (this.disposal || !this.lazyUnactivated.has(id)) return
+
+      const prevState = this.runtime.get(id)
+      if (!prevState) return
+      const shouldKeepActive =
+        prevState.status === "active" ||
+        prevState.status === "starting" ||
+        prevState.status === "waiting"
+      const resolvedConfig = this.resolvedCompositionConfigs.get(id)
+
+      const swap = () => {
+        this.runtime.batch(() => {
+          this.lazyUnactivated.delete(id)
+          this.runtime.register(
+            definition.manifest,
+            definition,
+            "builtin",
+            resolvedConfig,
+            resolvedConfig !== undefined ? { prevalidated: true } : undefined
+          )
+          if (!shouldKeepActive) {
+            this.runtime.stop(id)
+          }
+        })
+      }
+
+      const uiRegistry = this.ui
+      if (uiRegistry && "batch" in uiRegistry && typeof uiRegistry.batch === "function") {
+        uiRegistry.batch(swap)
+      } else {
+        swap()
+      }
+
+      if (shouldKeepActive && this.runtime.get(id)?.status !== "active") {
+        await this.runtime.startAndWait(id, this.pluginStartTimeoutMs)
+      }
+      this.loadErrors.delete(id)
+    } catch (error) {
+      this.loadErrors.set(id, errorMessage(error))
+    }
+  }
+
+  private createLazyStubExecutable(lazyPlugin: LazyDefinedPlugin): RuntimePluginExecutable {
+    const pluginId = lazyPlugin.manifest.id
+    const stubComponent = () => null
+    return {
+      inject: ["ui"],
+      apply: (ctx: Context) => {
+        for (const page of lazyPlugin.pages) {
+          ctx.ui.registerPage(
+            {
+              ...page,
+              inject: () => {
+                queueMicrotask(() => {
+                  void this.activatePlugin(pluginId)
+                })
+                return {}
+              },
+            },
+            stubComponent
+          )
+        }
+        for (const nav of lazyPlugin.navigation) {
+          ctx.ui.registerNavigation(nav)
+        }
+      },
+    }
   }
 
   dispose(): Promise<void> {
@@ -813,7 +931,20 @@ export class PluginHost {
   }
 
   private orderByPackageRequires(ids: readonly string[]): string[] {
-    const targetSet = new Set(ids)
+    const tier0: string[] = []
+    const tier1: string[] = []
+    for (const id of ids) {
+      const manifest = this.runtime.get(id)?.manifest
+      const isDownstreamAcademicFeature =
+        manifest?.kind === "feature" &&
+        !manifest.provides?.length &&
+        Boolean(manifest.inject?.includes("provider") || manifest.inject?.includes("query"))
+      if (isDownstreamAcademicFeature) tier1.push(id)
+      else tier0.push(id)
+    }
+    const prioritized = [...tier0, ...tier1]
+
+    const targetSet = new Set(prioritized)
     const ordered: string[] = []
     const visited = new Set<string>()
     const visiting = new Set<string>()
@@ -831,7 +962,7 @@ export class PluginHost {
       ordered.push(id)
     }
 
-    for (const id of ids) visit(id)
+    for (const id of prioritized) visit(id)
     return ordered
   }
 
@@ -839,39 +970,73 @@ export class PluginHost {
     if (ids.length === 0) return
     const ordered = this.orderByPackageRequires(ids)
     const pendingIds: string[] = []
-    this.runtime.batch(() => {
-      for (const id of ordered) {
-        markPluginStarted(id)
-        try {
-          this.runtime.start(id)
-          pendingIds.push(id)
-        } catch (error) {
-          this.loadErrors.set(id, errorMessage(error))
-        }
-      }
-    })
-    const results = await Promise.allSettled(
-      pendingIds.map((id) => this.runtime.startAndWait(id, this.pluginStartTimeoutMs))
-    )
-    for (const [index, result] of results.entries()) {
-      if (result.status === "rejected") {
-        this.loadErrors.set(pendingIds[index]!, errorMessage(result.reason))
+    const batchEnds: Array<() => void> = []
+    const tryEnterBatch = (candidate: unknown) => {
+      if (
+        typeof candidate === "object" &&
+        candidate !== null &&
+        "beginBatch" in candidate &&
+        typeof candidate.beginBatch === "function"
+      ) {
+        const end: unknown = candidate.beginBatch()
+        if (typeof end === "function") batchEnds.push(end as () => void)
       }
     }
-    for (const id of ordered) {
-      if (this.loadErrors.has(id)) continue
-      const state = this.runtime.get(id)
-      if (!state) continue
-      if (state.status === "failed") {
-        this.loadErrors.set(id, state.error ?? `Plugin failed: ${id}`)
-      } else if (state.status === "waiting") {
-        const missing = this.runtime.missingServices(id)
-        this.loadErrors.set(
-          id,
-          missing.length > 0
-            ? `Missing required services: ${missing.join(", ")}`
-            : "Plugin dependencies could not be satisfied"
-        )
+    for (const name of ["slots", "ui", "settings"]) {
+      tryEnterBatch(this.runtime.context.get(name))
+    }
+    const stopObserving = this.runtime.context[CONTEXT_INTERNALS].observeServices(
+      (name, nextValue) => {
+        if (name === "slots" || name === "ui" || name === "settings") {
+          tryEnterBatch(nextValue)
+        }
+      }
+    )
+
+    try {
+      this.runtime.batch(() => {
+        for (const id of ordered) {
+          if (this.runtime.get(id)?.source === "external") {
+            markPluginStarted(id)
+          }
+          try {
+            this.runtime.start(id)
+            if (this.runtime.get(id)?.status !== "active") {
+              pendingIds.push(id)
+            }
+          } catch (error) {
+            this.loadErrors.set(id, errorMessage(error))
+          }
+        }
+      })
+      const results = await Promise.allSettled(
+        pendingIds.map((id) => this.runtime.startAndWait(id, this.pluginStartTimeoutMs))
+      )
+      for (const [index, result] of results.entries()) {
+        if (result.status === "rejected") {
+          this.loadErrors.set(pendingIds[index]!, errorMessage(result.reason))
+        }
+      }
+      for (const id of ordered) {
+        if (this.loadErrors.has(id)) continue
+        const state = this.runtime.get(id)
+        if (!state) continue
+        if (state.status === "failed") {
+          this.loadErrors.set(id, state.error ?? `Plugin failed: ${id}`)
+        } else if (state.status === "waiting") {
+          const missing = this.runtime.missingServices(id)
+          this.loadErrors.set(
+            id,
+            missing.length > 0
+              ? `Missing required services: ${missing.join(", ")}`
+              : "Plugin dependencies could not be satisfied"
+          )
+        }
+      }
+    } finally {
+      stopObserving()
+      for (let i = batchEnds.length - 1; i >= 0; i -= 1) {
+        batchEnds[i]?.()
       }
     }
   }
@@ -886,7 +1051,29 @@ export class PluginHost {
         const plugin = this.compositionPlugins.get(entry.id)
         if (!plugin) throw new Error(`Composition module is not available: ${entry.id}`)
         if (!this.runtime.get(entry.id)) {
-          this.runtime.register(plugin.manifest, plugin, "builtin", entry.config)
+          const resolvedConfig = this.resolvedCompositionConfigs.get(entry.id) ?? entry.config
+          if (isLazyDefinedPlugin(plugin)) {
+            this.lazyUnactivated.set(entry.id, plugin)
+            const stubInject = plugin.pages.length > 0 || plugin.navigation.length > 0 ? ["ui"] : []
+            this.runtime.register(
+              plugin.manifest,
+              this.createLazyStubExecutable(plugin),
+              "builtin",
+              resolvedConfig,
+              {
+                ...(resolvedConfig !== undefined ? { prevalidated: true } : {}),
+                overrideInject: stubInject,
+              }
+            )
+          } else {
+            this.runtime.register(
+              plugin.manifest,
+              plugin,
+              "builtin",
+              resolvedConfig,
+              resolvedConfig !== undefined ? { prevalidated: true } : undefined
+            )
+          }
         }
         const disabled = entry.disabled || this.preferences.isPluginDisabled(plugin.manifest.id)
         if (disabled) this.runtime.stop(plugin.manifest.id)
@@ -978,7 +1165,7 @@ export class PluginHost {
       throw new Error(`Plugin requires unavailable native capabilities: ${missing.join(", ")}`)
     this.assertAppCompatible(manifest)
     const loaded = await loadExternalPlugin(snapshot, {
-      hostModules: this.getHostModules(),
+      hostModules: await this.resolveHostModules(),
     })
     const previous = this.external.get(id)
     const shouldStart = start && (replaceActive || !previous)

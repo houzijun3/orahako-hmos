@@ -90,7 +90,7 @@ describe("@orahako/ui-settings", () => {
     })
   })
 
-  it("overrides outgoing HTTP request User-Agent via Cordis http/request waterfall when enabled", async () => {
+  it("overrides outgoing HTTP request User-Agent via http/request pipeline when enabled", async () => {
     const capturedUaHeaders: Array<string | null> = []
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
       const headers = new Headers(init?.headers)

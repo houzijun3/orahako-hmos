@@ -1,6 +1,6 @@
 # Orahako API v1 插件组合架构
 
-Orahako 是由 Cordis 插件组合成的应用，而不是由固定 Next.js 页面控制的功能集合。内核负责 composition、插件生命周期、外部 ZIP、恢复和通用 Native bridge；服务、界面、Provider 与业务功能都由可替换包提供。插件与应用同权，不构成安全沙箱。
+Orahako 是由微内核插件组合成的应用，而不是由固定 Next.js 页面控制的功能集合。内核负责 composition、插件生命周期与按需激活、外部 ZIP、恢复和通用 Native bridge；服务、界面、Provider 与业务功能都由可替换包提供。插件与应用同权，不构成安全沙箱。
 
 本文描述 API v1 当前契约，内核仅加载 `apiVersion: 1` 的插件包。
 
@@ -48,9 +48,9 @@ Activation 只由 `scripts/deploy-website.sh` 的 `APP_DEPLOYMENT=edgeone-pwa` �
 
 ## PluginContext、生命周期与服务
 
-`definePlugin` 的泛型根据 `inject` 和 `optionalInject` 静态裁剪 `ctx`。`inject` 是必须存在的 Cordis 根服务；`optionalInject` 允许服务缺失，并在服务出现、替换或撤销时重挂消费者，不通过完整 `Context.get` 绕过契约。`provides` 要求 `apply` 完成后已通过 `ctx.set` 注册服务；`requires` 是插件 ID 到 SemVer 范围的依赖，不能用 `inject` 替代。服务实例归属提供方 Cordis 作用域，停用、更新或卸载会释放实例与注册项；消费者因服务替换停止后可在新服务就绪时重启。
+`definePlugin` 的泛型根据 `inject` 和 `optionalInject` 静态裁剪 `ctx`。`inject` 是必须存在的根服务；`optionalInject` 允许服务缺失，并在服务出现、替换或撤销时重挂消费者，不通过完整 `Context.get` 绕过契约。纯页面型内置插件可通过 `defineLazyPlugin` 声明静态路由与导航元数据，冷启动零加载主体 chunk，在访问目标路由时按需激活并原子替换占位项。`provides` 要求 `apply` 完成后已通过 `ctx.set` 注册服务；`requires` 是插件 ID 到 SemVer 范围的依赖，不能用 `inject` 替代。服务实例归属提供方插件作用域，停用、更新或卸载会释放实例与注册项；消费者因服务替换停止后可在新服务就绪时重启。
 
-注册必须在 `apply` 中完成，并通过 disposer/`ctx.effect` 绑定作用域。不要依赖模块级单例、手搓 `while (pending)` 启动轮询或 `as unknown as` 逃避契约。Cordis 的 `effect`、`on`、`once`、`serial`、`parallel` 构成生命周期与事件边界。启动对异步 `apply` 使用有界等待；超时或停用后，迟到的 continuation 不得重新发布服务或贡献。内核记录异步 disposer，并在同一插件的下一次启动前等待旧清理完成，避免原生新旧实例交错。
+注册必须在 `apply` 中完成，并通过 disposer/`ctx.effect` 绑定作用域。不要依赖模块级单例、手搓 `while (pending)` 启动轮询或 `as unknown as` 逃避契约。`Context` 的 `effect`、`on`、`once`、`off`、`emit` 构成生命周期与事件边界。启动对异步 `apply` 使用有界等待；超时或停用后，迟到的 continuation 不得重新发布服务或贡献。内核记录异步 disposer，并在同一插件的下一次启动前等待旧清理完成，避免原生新旧实例交错。
 
 通用服务属于 composition 中的普通运行时插件：
 
@@ -60,7 +60,7 @@ Activation 只由 `scripts/deploy-website.sh` 的 `APP_DEPLOYMENT=edgeone-pwa` �
 | `router` / `navigation`       | `runtime/router`                   | 根查询历史、语义目标解析与导航过滤        |
 | `i18n` / `settings`           | `runtime/i18n`, `runtime/settings` | 翻译、设置分类                            |
 | `storage`                     | `runtime/storage`                  | 本地/安全存储与插件命名空间               |
-| `http`                        | `runtime/http`                     | 传输、Cookie 协作、网络活动、waterfall    |
+| `http`                        | `runtime/http`                     | 传输、Cookie 协作、网络活动、中间件管道   |
 | `native` / `native-lifecycle` | `runtime/native`                   | 版本化宿主能力、WebView 安全区与深链      |
 | `assets` / `plugins`          | `runtime/packages`                 | 包内资源和市场安装                        |
 
@@ -74,7 +74,7 @@ Activation 只由 `scripts/deploy-website.sh` 的 `APP_DEPLOYMENT=edgeone-pwa` �
 
 宿主偏好中的 Shell、主题与启动页选择共享同一份 Observable 状态，插件管理器、设置页和 `OrahakoApp` 通过它同步切换。主题 CSS 只由宿主按 `activeTheme` 注入；空值表示默认主题。启动页只保存宿主的 `startupPage`，未设置时回退 `composition.defaults.landing`；Shell 和设置 Store 不维护第二份状态。
 
-页面、Shell、设置和 Slot 组件都用注册点声明 `children`、`store`、`inject`，不得读取 `ctx`、业务 React Context、`useSyncExternalStore` 或直接 `useSWR`。贡献的 `inject` 是无参闭包，只捕获 `apply` 中显式声明的服务，不接收完整 Cordis `Context`。语义路由经 `navigation.resolve()`，显式 `?plugin=&page=` 经 `navigation.available()`；两者共享同一能力和 Provider 门禁。唯一 `ui-renderer` 自动派生：
+页面、Shell、设置和 Slot 组件都用注册点声明 `children`、`store`、`inject`，不得读取 `ctx`、业务 React Context、`useSyncExternalStore` 或直接 `useSWR`。贡献的 `inject` 是无参闭包，只捕获 `apply` 中显式声明的服务，不接收完整 `Context`。语义路由经 `navigation.resolve()`，显式 `?plugin=&page=` 经 `navigation.available()`；两者共享同一能力和 Provider 门禁。唯一 `ui-renderer` 自动派生：
 
 1. **Runtime Share**：owner、作用域类型化 `t`、`locale`。
 2. **Child Render Share**：仅当前 `children` 声明授权的 `renderSlot` / `renderSlotChain`。
@@ -91,7 +91,7 @@ Activation 只由 `scripts/deploy-website.sh` 的 `APP_DEPLOYMENT=edgeone-pwa` �
 
 ## HTTP 管道与 Native 边界
 
-`ctx.http.send` 通过 Capacitor 或同源 Web 代理传输（支持 `FormData` 请求体），`ctx.http.activity` 提供网络活动快照并支持长任务与插件下载进度上报到顶栏活动条。插件在 `apply` 中用 `ctx.on("http/request", handler)` 和 `ctx.on("http/response", handler)` 注册中间件。HTTP 运行时在传输前后通过 `runHttpRequestPipeline` / `runHttpResponsePipeline` 执行局部值转换链，不修改 Cordis 原型；处理器返回替换值，或返回 `undefined` 保留当前值。响应处理器还收到实际发送的请求。会话使用教务运行时的 JS CookieJar，不使用 WebView CookieManager 作为会话来源。
+`ctx.http.send` 通过 Capacitor 或同源 Web 代理传输（支持 `FormData` 请求体），`ctx.http.activity` 提供网络活动快照并支持长任务与插件下载进度上报到顶栏活动条。插件在 `apply` 中用 `ctx.on("http/request", handler)` 和 `ctx.on("http/response", handler)` 注册中间件。HTTP 运行时在传输前后通过 `runHttpRequestPipeline` / `runHttpResponsePipeline` 串行执行中间件管道；处理器返回替换值，或返回 `undefined` 保留当前值。响应处理器还收到实际发送的请求。会话使用教务运行时的 JS CookieJar，不使用 WebView CookieManager 作为会话来源。
 
 `ctx.native.capabilities` 提供 `list`、`has`、`acquire`、`invoke`，其中 `acquire` 返回释放函数；Capacitor bridge 只处理 `describe`、`acquire`、`release` 和 `invoke`。`android/nativeComposition.gradle` 选择 provider、companion 与 deep-link 配置：app 只依赖 `:native-core` 和所选 provider，通用 `:native-widgets` 可独立于 schedule/exam companion 构建。
 

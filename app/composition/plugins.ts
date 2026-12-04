@@ -1,20 +1,20 @@
 import { academicRuntimePlugins } from "@orahako/academic-runtime"
-import comprehensivePlugin from "@orahako/plugin-comprehensive"
-import creditsPlugin from "@orahako/plugin-credits"
+import comprehensivePlugin from "@orahako/plugin-comprehensive/lazy"
+import creditsPlugin from "@orahako/plugin-credits/lazy"
 import demoProviderPlugin from "@orahako/plugin-demo-provider"
 import evaluationPlugin from "@orahako/plugin-evaluation"
 import examsPlugin from "@orahako/plugin-exams"
-import freeRoomsPlugin from "@orahako/plugin-free-rooms"
+import freeRoomsPlugin from "@orahako/plugin-free-rooms/lazy"
 import gradesPlugin from "@orahako/plugin-grades"
-import laborPlugin from "@orahako/plugin-labor"
-import makeupExamsPlugin from "@orahako/plugin-makeup-exams"
+import laborPlugin from "@orahako/plugin-labor/lazy"
+import makeupExamsPlugin from "@orahako/plugin-makeup-exams/lazy"
 import notificationsPlugin from "@orahako/plugin-notifications"
 import onboardingPlugin from "@orahako/plugin-onboarding"
 import overviewPlugin from "@orahako/plugin-overview"
 import schedulePlugin from "@orahako/plugin-schedule"
-import schoolSchedulePlugin from "@orahako/plugin-school-schedule"
-import studentInfoPlugin from "@orahako/plugin-student-info"
-import trainingPlanPlugin from "@orahako/plugin-training-plan"
+import schoolSchedulePlugin from "@orahako/plugin-school-schedule/lazy"
+import studentInfoPlugin from "@orahako/plugin-student-info/lazy"
+import trainingPlanPlugin from "@orahako/plugin-training-plan/lazy"
 import authUiPlugin from "@orahako/plugin-ui-auth"
 import ysuProviderPlugin from "@orahako/plugin-ysu-provider"
 import { httpRuntimePlugin } from "@orahako/runtime-http"
@@ -31,14 +31,14 @@ import { settingsRegistryPlugin } from "@orahako/runtime-settings"
 import { slotRegistryPlugin } from "@orahako/runtime-slots"
 import { storageRuntimePlugin } from "@orahako/runtime-storage"
 import { appearanceRuntimePlugin, uiRegistryPlugin } from "@orahako/runtime-ui"
-import type { AnyDefinedPlugin } from "@orahako/sdk"
+import type { CompositionPlugin } from "@orahako/sdk"
 import themeDefaultPlugin from "@orahako/theme-default"
 import { activationPlugin } from "@orahako/ui-activation"
 import { analyticsPlugin } from "@orahako/ui-analytics"
 import { announcementPlugin } from "@orahako/ui-announcement"
 import { mfaPlugin } from "@orahako/ui-mfa"
 import networkActivityPlugin from "@orahako/ui-network-activity"
-import pluginManagerPlugin from "@orahako/ui-plugin-manager"
+import pluginManagerPlugin from "@orahako/ui-plugin-manager/lazy"
 import uiProfilePlugin from "@orahako/ui-profile"
 import uiSettingsPlugin from "@orahako/ui-settings"
 import uiShellPlugin from "@orahako/ui-shell"
@@ -69,7 +69,7 @@ export const platformPlugins = [
   announcementPlugin,
   analyticsPlugin,
   networkActivityPlugin,
-] satisfies readonly AnyDefinedPlugin[]
+] satisfies readonly CompositionPlugin[]
 
 export const defaultPlugins = [
   ...platformPlugins,
@@ -77,6 +77,7 @@ export const defaultPlugins = [
   authUiPlugin,
   mfaPlugin,
   demoProviderPlugin,
+  ysuProviderPlugin,
   onboardingPlugin,
   notificationsPlugin,
   overviewPlugin,
@@ -92,8 +93,7 @@ export const defaultPlugins = [
   laborPlugin,
   creditsPlugin,
   comprehensivePlugin,
-  ysuProviderPlugin,
-] satisfies readonly AnyDefinedPlugin[]
+] satisfies readonly CompositionPlugin[]
 
 export interface DefaultPluginOptions {
   /** EdgeOne PWA deployments are the only composition that installs activation. */
@@ -102,6 +102,6 @@ export interface DefaultPluginOptions {
 
 export function createDefaultPlugins(
   options: DefaultPluginOptions = {}
-): readonly AnyDefinedPlugin[] {
+): readonly CompositionPlugin[] {
   return options.activation ? [...defaultPlugins, activationPlugin] : defaultPlugins
 }

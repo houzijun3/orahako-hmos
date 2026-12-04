@@ -733,7 +733,7 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     const host = new PluginHost(source, { platformModules: {} })
     await host.bootstrap()
 
-    // Verify ZERO academic services exist on Cordis context AND zero load errors occurred!
+    // Verify ZERO academic services exist on plugin context AND zero load errors occurred!
     expect(host.loadErrors.size).toBe(0)
     expect(host.runtime.context.get("providers")).toBeUndefined()
     expect(host.runtime.context.get("provider")).toBeUndefined()

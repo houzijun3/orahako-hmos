@@ -1229,6 +1229,7 @@ export const schedulePlugin = definePlugin({
         {
           id: "schedule-header-actions",
           slot: "shell.header.actions",
+          page: "index",
           order: 10,
           dictionary: scheduleDictionary,
           store: viewStore,

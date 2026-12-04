@@ -202,6 +202,7 @@ export interface OrahakoHostLike {
   readonly appearance?: PluginAppearanceService
   readonly haptics?: PluginHapticsService
   readonly bootstrapError?: string
+  activatePlugin?(id: string): Promise<void>
 }
 
 export interface OrahakoAppProps {
@@ -358,6 +359,11 @@ export function OrahakoApp({
   ])
 
   useEffect(() => {
+    if (!activePage || !host.activatePlugin) return
+    void host.activatePlugin(activePage.pluginId)
+  }, [activePage, host])
+
+  useEffect(() => {
     if (children !== undefined || !router) return
 
     if (routeLocation.route && activePage) {
@@ -431,6 +437,11 @@ export function OrahakoApp({
   const renderPage = useCallback(
     (pluginId: string, pageId: string, options?: RenderPageOptions): ReactNode => {
       void navRevision
+      if (host.activatePlugin) {
+        queueMicrotask(() => {
+          void host.activatePlugin?.(pluginId)
+        })
+      }
       const page =
         ui?.findPage(pluginId, pageId) ??
         uiSnapshot.pages.find(
@@ -461,6 +472,7 @@ export function OrahakoApp({
       )
     },
     [
+      host,
       i18n,
       isRuntimeLoading,
       locale,
@@ -520,6 +532,7 @@ export function OrahakoApp({
           owner={EMPTY_OWNER}
           slots={slots}
           i18n={i18n}
+          activePageKey={activePage ? `${activePage.pluginId}:${activePage.id}` : ""}
           errorFallback={rootErrorFallback}
         />
       </Fragment>
@@ -575,6 +588,7 @@ export function OrahakoApp({
         i18n={i18n}
         selectShell={selectShell}
         renderPage={renderPage}
+        activePageKey={activePage ? `${activePage.pluginId}:${activePage.id}` : ""}
         recoveryMessage={host.bootstrapError}
         onFailure={handleShellFailure}
       >

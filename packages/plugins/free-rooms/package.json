@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./lazy": "./src/lazy.ts",
     "./package.json": "./package.json"
   },
   "dependencies": {
@@ -15,12 +16,10 @@
     "lucide-react": "^1.17.0"
   },
   "peerDependencies": {
-    "@cordisjs/core": "^3.18.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@cordisjs/core": "^3.18.1",
     "@orahako/academic-runtime": "workspace:*",
     "@orahako/kernel": "workspace:*",
     "@orahako/runtime-http": "workspace:*",

@@ -1,6 +1,6 @@
-import type { Context } from "@cordisjs/core"
 import {
   createObservableSource,
+  type Context,
   PLUGIN_SERVICE_SCOPE,
   trackPluginRegistration,
   type ObservableSource,

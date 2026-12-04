@@ -4,8 +4,8 @@ export interface PluginProfileService {
   readonly avatarUrl: ObservableSource<string | null>
 }
 
-declare module "@cordisjs/core" {
-  interface Context {
+declare module "@orahako/sdk" {
+  interface OrahakoServiceMap {
     profile: PluginProfileService
   }
 }

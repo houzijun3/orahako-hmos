@@ -8,6 +8,7 @@ import {
   defineDictionary,
   definePlugin,
   defineStore,
+  parseRouteLocation,
   PLUGIN_API_VERSION,
   PLUGIN_SERVICE_SCOPE,
   type CompositionSource,
@@ -329,6 +330,49 @@ describe("PluginSlotRegistry & slotRegistryPlugin", () => {
 
     disposeParentDecl()
     runtime.dispose()
+  })
+
+  it("filters page contributions before choosing single and keyed priority winners", () => {
+    const registry = new PluginSlotRegistry()
+    registry.declare({ name: "test.parent", kind: "single" })
+    registry.declare({ name: "test.child.keyed", kind: "keyed" })
+
+    registry.register({ id: "global-single", slot: "test.parent", priority: 100 }, () => null)
+    registry.register(
+      { id: "detail-single", slot: "test.parent", priority: 10, page: "detail" },
+      () => null
+    )
+    registry.register(
+      { id: "global-keyed", slot: "test.child.keyed", key: "tab", priority: 100 },
+      () => null
+    )
+    registry.register(
+      {
+        id: "detail-keyed",
+        slot: "test.child.keyed",
+        key: "tab",
+        priority: 10,
+        page: "detail",
+      },
+      () => null
+    )
+
+    // Without an active page, retain the original global priority selection.
+    expect(registry.select("test.parent")[0]?.id).toBe("detail-single")
+    expect(registry.select("test.child.keyed", "tab")[0]?.id).toBe("detail-keyed")
+
+    expect(
+      registry.selectForPage("test.parent", undefined, ":home").map((entry) => entry.id)
+    ).toEqual(["global-single"])
+    expect(
+      registry.selectForPage("test.parent", undefined, ":detail").map((entry) => entry.id)
+    ).toEqual(["detail-single"])
+    expect(
+      registry.selectForPage("test.child.keyed", "tab", ":home").map((entry) => entry.id)
+    ).toEqual(["global-keyed"])
+    expect(
+      registry.selectForPage("test.child.keyed", "tab", ":detail").map((entry) => entry.id)
+    ).toEqual(["detail-keyed"])
   })
 
   it("supports slots.inject deferred waiting, unwinding on slot disposal, re-running on redeclaration, and permanent fiber disposal", () => {
@@ -1523,5 +1567,230 @@ describe("OrahakoApp root component (root slot, shell selection/fallback, Kernel
     activeUnmount = undefined
     await dom.unmount()
     host.dispose()
+  })
+
+  it("applies active-page filtering to root takeover and chain slots during SSR", () => {
+    const slots = new PluginSlotRegistry()
+    slots.register(
+      {
+        id: "takeover",
+        slot: "root",
+        children: {
+          "test.child.list": { kind: "list" },
+          "test.empty.chain": { kind: "chain" },
+        },
+      },
+      (props) => (
+        <div>
+          {props.renderSlot("test.child.list", { prefix: "item" })}
+          <section>{props.renderSlotChain("test.empty.chain", "BASE")}</section>
+        </div>
+      )
+    )
+    slots.register({ id: "global-action", slot: "test.child.list" }, () => (
+      <span>GLOBAL_ACTION</span>
+    ))
+    slots.register({ id: "detail-action", slot: "test.child.list", page: "detail" }, () => (
+      <span>DETAIL_ACTION</span>
+    ))
+    slots.register({ id: "global-chain", slot: "test.empty.chain" }, (props) => (
+      <span>GLOBAL_CHAIN{props.children}</span>
+    ))
+    slots.register({ id: "detail-chain", slot: "test.empty.chain", page: "detail" }, (props) => (
+      <span>DETAIL_CHAIN{props.children}</span>
+    ))
+
+    const homePage = {
+      id: "home",
+      pluginId: "example.pages",
+      route: "home",
+      component: () => null,
+      generation: 1,
+    }
+    const uiSource = createObservableSource({
+      pages: [homePage],
+      navigation: [],
+      themes: [],
+      shells: [],
+    })
+    const host = {
+      composition: { id: "test.root-ssr", version: 1, defaults: {}, plugins: [] },
+      slots,
+      ui: {
+        state: uiSource,
+        getSnapshot: uiSource.getSnapshot,
+        subscribe: uiSource.subscribe,
+        findPage: (pluginId: string, pageId: string) =>
+          pluginId === homePage.pluginId && pageId === homePage.id ? homePage : undefined,
+        findNavigation: () => undefined,
+      },
+      router: {
+        current: createObservableSource(parseRouteLocation("/?route=home")),
+        push: vi.fn(),
+        replace: vi.fn(),
+      },
+      navigation: {
+        state: createObservableSource(0),
+        resolve: (id: string) =>
+          id === "home" ? { pluginId: "example.pages", pageId: "home", source: "page" } : undefined,
+        landing: () => "",
+      },
+    }
+
+    const markup = renderToStaticMarkup(<OrahakoApp host={host as never} />)
+    expect(markup).toContain("GLOBAL_ACTION")
+    expect(markup).toContain("GLOBAL_CHAINBASE")
+    expect(markup).not.toContain("DETAIL_ACTION")
+    expect(markup).not.toContain("DETAIL_CHAIN")
+  })
+
+  it("mounts page-scoped slot contributions only while their owning page is active and activates lazy plugins on navigation", async () => {
+    const dom = mountInteractiveDom()
+    activeUnmount = dom.unmount
+
+    let pageBHeaderMounts = 0
+    let lazyLoaded = 0
+
+    const shellPlugin = definePlugin({
+      manifest: {
+        id: "orahako.shell.scoped-header",
+        name: "Scoped Header Shell",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "shell",
+        entry: "index.js",
+      },
+      inject: ["ui"],
+      apply(ctx) {
+        ctx.ui.registerShell(
+          {
+            id: "default",
+            name: "Default",
+            children: { "shell.header.actions": { kind: "list" } },
+          },
+          (props) => (
+            <div>
+              <header>{props.renderSlot("shell.header.actions")}</header>
+              <main>{props.children}</main>
+            </div>
+          )
+        )
+      },
+    })
+
+    const eagerPagesPlugin = definePlugin({
+      manifest: {
+        id: "example.eager",
+        name: "Eager",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+      },
+      inject: ["ui", "slots"],
+      apply(ctx) {
+        ctx.ui.registerPage({ id: "home", route: "home", primary: true }, () => (
+          <div>HOME_PAGE</div>
+        ))
+        ctx.ui.registerPage({ id: "detail", route: "detail" }, () => <div>DETAIL_PAGE</div>)
+        ctx.slots.inject("shell.header.actions", () =>
+          ctx.slots.register(
+            { id: "detail-action", slot: "shell.header.actions", page: "detail" },
+            () => {
+              useEffect(() => {
+                pageBHeaderMounts += 1
+              }, [])
+              return <span>DETAIL_HEADER_ACTION</span>
+            }
+          )
+        )
+      },
+    })
+
+    const realLazyPlugin = definePlugin({
+      manifest: {
+        id: "example.lazy",
+        name: "Lazy",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+      },
+      inject: ["ui"],
+      apply(ctx) {
+        ctx.ui.registerPage({ id: "index", route: "lazy" }, () => <div>LAZY_REAL_CONTENT</div>)
+      },
+    })
+
+    const lazyPlugin = (await import("@orahako/sdk")).defineLazyPlugin({
+      manifest: realLazyPlugin.manifest,
+      pages: [{ id: "index", route: "lazy", title: "Lazy" }],
+      async load() {
+        lazyLoaded += 1
+        return realLazyPlugin
+      },
+    })
+
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "test-scoped-lazy",
+        composition: {
+          id: "test.scoped-lazy",
+          version: 1,
+          defaults: { shell: "orahako.shell.scoped-header:default", landing: "home" },
+          plugins: [
+            { id: "orahako.runtime.slots", protected: true },
+            { id: "orahako.runtime.ui", protected: true },
+            { id: "orahako.runtime.i18n", protected: true },
+            { id: "orahako.runtime.router", protected: true, config: { initialHref: "/" } },
+            { id: "orahako.runtime.navigation", protected: true },
+            { id: "orahako.shell.scoped-header", protected: true },
+            { id: "example.eager" },
+            { id: "example.lazy" },
+          ],
+        },
+        plugins: [
+          slotRegistryPlugin,
+          uiRegistryPlugin,
+          i18nRegistryPlugin,
+          routerRuntimePlugin,
+          navigationRuntimePlugin,
+          shellPlugin,
+          eagerPagesPlugin,
+          lazyPlugin,
+        ],
+      },
+      { platformModules: {} }
+    )
+    await host.bootstrap()
+    await dom.render(<OrahakoApp host={host} />)
+
+    const html = (): string => dom.container.toHtml()
+    expect(html()).toContain("HOME_PAGE")
+    expect(html()).not.toContain("DETAIL_HEADER_ACTION")
+    expect(pageBHeaderMounts).toBe(0)
+    expect(lazyLoaded).toBe(0)
+
+    const router = host.runtime.context.get("router") as PluginRouter
+    await act(async () => {
+      router.push("/?route=detail")
+    })
+    expect(html()).toContain("DETAIL_PAGE")
+    expect(html()).toContain("DETAIL_HEADER_ACTION")
+    expect(pageBHeaderMounts).toBe(1)
+
+    await act(async () => {
+      router.push("/?route=lazy")
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(lazyLoaded).toBe(1)
+    expect(html()).toContain("LAZY_REAL_CONTENT")
+    expect(html()).not.toContain("DETAIL_HEADER_ACTION")
+
+    activeUnmount = undefined
+    await dom.unmount()
+    await host.dispose()
   })
 })

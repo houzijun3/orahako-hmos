@@ -24,6 +24,7 @@ import {
   type RenderPageOptions,
   type RenderSlotOptions,
   type SlotComponent,
+  type SlotContribution,
   type SlotKind,
   type SlotName,
   type StoreInstance,
@@ -184,6 +185,28 @@ function isChainSlotKind(kind: SlotKind): boolean {
   return kind === "chain"
 }
 
+type PageAwareSlotRegistryService = PluginSlotRegistryService & {
+  selectForPage?: (
+    name: SlotName,
+    itemKey: string | undefined,
+    activePageKey: string
+  ) => readonly SlotContribution[]
+}
+
+function selectSlotContributions(
+  slots: PluginSlotRegistryService,
+  slotName: SlotName,
+  itemKey: string | undefined,
+  activePageKey: string | undefined
+): readonly SlotContribution[] {
+  if (activePageKey === undefined) return slots.select(slotName, itemKey)
+  const selectForPage = (slots as PageAwareSlotRegistryService).selectForPage
+  if (selectForPage) return selectForPage.call(slots, slotName, itemKey, activePageKey)
+  return slots
+    .select(slotName, itemKey)
+    .filter((item) => item.page === undefined || `${item.pluginId}:${item.page}` === activePageKey)
+}
+
 function capitalizeHookName(name: string): string {
   if (name.length === 0) return "use"
   return `use${name[0]!.toUpperCase()}${name.slice(1)}`
@@ -235,6 +258,7 @@ export interface ContributionOutletProps<Owner extends object = Record<string, n
   /** Host haptics bridge; only contributions with `pullRefresh` consume it. */
   readonly performHaptic?: (effect: HapticEffect) => void
   readonly pullRefreshIndicator?: PullRefreshIndicatorConfig
+  readonly activePageKey?: string
 }
 
 interface ContributionBoundaryProps {
@@ -292,6 +316,7 @@ function ContributionBody<Owner extends object>({
   i18n,
   performHaptic,
   pullRefreshIndicator,
+  activePageKey,
 }: {
   readonly entry: RenderableContribution
   readonly owner?: Owner
@@ -299,6 +324,7 @@ function ContributionBody<Owner extends object>({
   readonly i18n?: PluginI18nRegistryService
   readonly performHaptic?: (effect: HapticEffect) => void
   readonly pullRefreshIndicator?: PullRefreshIndicatorConfig
+  readonly activePageKey?: string
 }): ReactNode {
   const childSlotSet = useMemo<ReadonlySet<string> | null>(() => {
     const names = entry.children ? Object.keys(entry.children) : []
@@ -402,7 +428,7 @@ function ContributionBody<Owner extends object>({
         throw new Error(`Plugin slot is not declared: ${slotName}`)
       }
       const fallback = options?.fallback ?? null
-      const matched = slots.select(slotName, options?.key)
+      const matched = selectSlotContributions(slots, slotName, options?.key, activePageKey)
       if (matched.length === 0) return fallback
       if (matched.length === 1) {
         const single = matched[0]!
@@ -428,7 +454,16 @@ function ContributionBody<Owner extends object>({
         />
       ))
     },
-    [allowedChain, allowedNonChain, entry.id, entry.pluginId, i18n, slots, slotsSnapshot]
+    [
+      activePageKey,
+      allowedChain,
+      allowedNonChain,
+      entry.id,
+      entry.pluginId,
+      i18n,
+      slots,
+      slotsSnapshot,
+    ]
   )
 
   const renderSlotChain = useCallback(
@@ -465,7 +500,7 @@ function ContributionBody<Owner extends object>({
         innerChildren = rest[1] as ReactNode
       }
 
-      const matched = slots.select(slotName)
+      const matched = selectSlotContributions(slots, slotName, undefined, activePageKey)
       if (matched.length === 0) return innerChildren
 
       return matched.reduceRight<ReactNode>((accumulated, item) => {
@@ -485,7 +520,16 @@ function ContributionBody<Owner extends object>({
         )
       }, innerChildren)
     },
-    [allowedChain, allowedNonChain, entry.id, entry.pluginId, i18n, slots, slotsSnapshot]
+    [
+      activePageKey,
+      allowedChain,
+      allowedNonChain,
+      entry.id,
+      entry.pluginId,
+      i18n,
+      slots,
+      slotsSnapshot,
+    ]
   )
 
   const storeShare = useMemo<Record<string, unknown>>(() => {
@@ -535,6 +579,7 @@ function ContributionOutletImpl<Owner extends object = Record<string, never>>({
   onError,
   performHaptic,
   pullRefreshIndicator,
+  activePageKey,
 }: ContributionOutletProps<Owner>): ReactNode {
   const resetKey = `${entry.pluginId}:${entry.id}:${entry.generation ?? 0}`
   return (
@@ -547,6 +592,7 @@ function ContributionOutletImpl<Owner extends object = Record<string, never>>({
         i18n={i18n}
         performHaptic={performHaptic}
         pullRefreshIndicator={pullRefreshIndicator}
+        activePageKey={activePageKey}
       />
     </ContributionErrorBoundary>
   )
@@ -575,6 +621,7 @@ export interface ShellErrorBoundaryProps {
   readonly i18n?: PluginI18nRegistryService
   readonly selectShell: (id?: string) => void
   readonly renderPage?: (pluginId: string, pageId: string, options?: RenderPageOptions) => ReactNode
+  readonly activePageKey?: string
   readonly onFailure?: (error: Error) => void
   readonly recoveryMessage?: string
   readonly children?: ReactNode
@@ -634,6 +681,7 @@ export class ShellErrorBoundary extends Component<
           i18n={this.props.i18n}
           selectShell={this.props.selectShell}
           renderPage={this.props.renderPage}
+          activePageKey={this.props.activePageKey}
           recoveryMessage={this.props.recoveryMessage}
         >
           {this.props.children}
@@ -662,6 +710,7 @@ export class ShellErrorBoundary extends Component<
         owner={this.cachedOwner}
         slots={this.props.slots}
         i18n={this.props.i18n}
+        activePageKey={this.props.activePageKey}
       />
     )
   }

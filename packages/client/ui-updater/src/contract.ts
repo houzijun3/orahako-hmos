@@ -51,8 +51,10 @@ export interface PluginUpdateService {
   clearApkCache(): Promise<void>
 }
 
-declare module "@cordisjs/core" {
-  interface Context {
+import "@orahako/sdk"
+
+declare module "@orahako/sdk" {
+  interface OrahakoServiceMap {
     updater: PluginUpdateService
   }
 }

@@ -1,4 +1,3 @@
-import type { Context } from "@cordisjs/core"
 import type {
   OverviewRefreshHandler,
   OverviewService,
@@ -7,6 +6,7 @@ import type {
 } from "@orahako/academic-sdk"
 import {
   createObservableSource,
+  type Context,
   PLUGIN_SERVICE_SCOPE,
   resolveContributionText,
   resolvePluginSlots,

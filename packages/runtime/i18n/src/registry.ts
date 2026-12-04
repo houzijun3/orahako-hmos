@@ -1,7 +1,7 @@
-import type { Context } from "@cordisjs/core"
 import {
   createObservableSource,
   createTranslator,
+  type Context,
   PLUGIN_SERVICE_SCOPE,
   trackPluginRegistration,
   type DefinedDictionary,

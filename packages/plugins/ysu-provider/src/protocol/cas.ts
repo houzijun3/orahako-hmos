@@ -655,13 +655,16 @@ export function createCAS(ctx: YSUContext): CASProtocol {
       return { authenticated: true, needsMfa: false }
     }
     if (resp.status === 200) {
+      const text = await resp.text()
+      if (isIpFrozen(text)) {
+        throw new IPBlockedError("IP 被认证网关冻结,请稍后再试或联系管理员")
+      }
       if (isReauthLocation(resp.url, casUrls.authLogin)) {
         return { authenticated: false, needsMfa: true }
       }
       if (isUnauthenticatedLocation(resp.url, casUrls.authLogin)) {
         return { authenticated: false, needsMfa: false }
       }
-      const text = await resp.text()
       if (isReauthPage(text)) {
         return { authenticated: false, needsMfa: true }
       }
@@ -1431,6 +1434,9 @@ export function createCAS(ctx: YSUContext): CASProtocol {
       }
       if (resp.status >= 200 && resp.status < 300) {
         const html = await resp.text()
+        if (isIpFrozen(html)) {
+          throw new IPBlockedError("IP 被认证网关冻结,请稍后再试或联系管理员")
+        }
         if (
           isReauthPage(html) ||
           isUnauthenticatedLocation(resp.url || currentUrl, casUrls.authLogin)

@@ -1,6 +1,6 @@
 {
   "name": "orahako",
-  "version": "0.15.0-canary.11",
+  "version": "0.15.0-canary.12",
   "type": "module",
   "private": true,
   "scripts": {
@@ -30,7 +30,6 @@
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/geolocation": "^8.2.6",
     "@capgo/capacitor-updater": "^8.54.2",
-    "@cordisjs/core": "3.18.1",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -82,7 +81,6 @@
     "@orahako/ui-settings": "workspace:*",
     "@orahako/ui-shell": "workspace:*",
     "@orahako/ui-updater": "workspace:*",
-    "ajv": "^8.20.0",
     "canvas-confetti": "^1.9.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

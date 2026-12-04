@@ -10,12 +10,8 @@
   "dependencies": {
     "@orahako/sdk": "workspace:*"
   },
-  "peerDependencies": {
-    "@cordisjs/core": "^3.18.1"
-  },
   "devDependencies": {
     "@capacitor/core": "^8.3.4",
-    "@cordisjs/core": "3.18.1",
     "@orahako/kernel": "workspace:*",
     "@types/node": "^25.9.1",
     "typescript": "^6.0.3",

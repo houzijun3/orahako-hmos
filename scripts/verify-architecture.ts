@@ -248,9 +248,8 @@ function importedBinding(node: ts.Node, checker: ts.TypeChecker): ImportedBindin
 
 function isPluginContext(binding: ImportedBinding | undefined) {
   return (
-    (binding?.name === "Context" &&
-      (binding.module === "@orahako/sdk" || binding.module === "@cordisjs/core")) ||
-    (binding?.name === "ScopedPluginContext" && binding.module === "@orahako/sdk")
+    (binding?.name === "Context" || binding?.name === "ScopedPluginContext") &&
+    binding.module === "@orahako/sdk"
   )
 }
 
@@ -376,7 +375,7 @@ function verifySource(
 ) {
   const isRenderer = file === renderer
   const displayTsx = file.endsWith(".tsx") && !isRenderer
-  // UI primitives may use presentational context (e.g. sidebar state), not Cordis ctx.
+  // UI primitives may use presentational context (e.g. sidebar state), not plugin ctx.
   const businessTsx = displayTsx && !(pkg.group === "core" && pkg.folder === "ui-primitives")
 
   if (

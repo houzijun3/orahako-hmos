@@ -41,9 +41,9 @@ export interface PluginManifest {
   platforms?: PluginPlatform[]
   /** Exact plugin package dependencies and their required SemVer ranges. */
   requires?: Record<string, string>
-  /** Root Cordis services required by this plugin. */
+  /** Root services required by this plugin. */
   inject?: string[]
-  /** Root Cordis services supplied by this plugin. */
+  /** Root services supplied by this plugin. */
   provides?: string[]
   /** JSON Schema draft-07 object schema validated by the kernel at startup. */
   configSchema?: Record<string, unknown>

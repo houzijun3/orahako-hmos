@@ -1,6 +1,5 @@
-import type { Context } from "@cordisjs/core"
 import {
-  createObservableSource,
+  type Context,
   declareContributionChildren,
   definePlugin,
   isStoreDefinition,
@@ -35,13 +34,17 @@ export class PluginSettingsRegistry
   implements PluginSettingsService, ScopedPluginService<PluginSettingsService>
 {
   readonly state: ObservableSource<readonly PluginSettingsCategory[]>
-  private readonly stateSource = createObservableSource<readonly PluginSettingsCategory[]>([])
+  private readonly listeners = new Set<() => void>()
   private readonly categories = new Map<string, PluginSettingsCategory>()
+  private cachedSnapshot: readonly PluginSettingsCategory[] = []
+  private snapshotDirty = false
+  private batchDepth = 0
+  private batchDirty = false
 
   constructor() {
     this.state = {
-      getSnapshot: this.stateSource.getSnapshot,
-      subscribe: this.stateSource.subscribe,
+      getSnapshot: this.getSnapshot,
+      subscribe: this.subscribe,
     }
   }
 
@@ -72,11 +75,22 @@ export class PluginSettingsRegistry
   }
 
   getSnapshot = (): readonly PluginSettingsCategory[] => {
-    return this.stateSource.getSnapshot()
+    if (this.snapshotDirty) {
+      this.snapshotDirty = false
+      this.cachedSnapshot = Array.from(this.categories.values()).sort(
+        (a, b) =>
+          (a.order ?? DEFAULT_CATEGORY_ORDER) - (b.order ?? DEFAULT_CATEGORY_ORDER) ||
+          a.id.localeCompare(b.id)
+      )
+    }
+    return this.cachedSnapshot
   }
 
   subscribe = (listener: () => void): (() => void) => {
-    return this.stateSource.subscribe(listener)
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
   }
 
   registerCategory<
@@ -250,13 +264,34 @@ export class PluginSettingsRegistry
     }
   }
 
+  beginBatch(): () => void {
+    this.batchDepth += 1
+    let ended = false
+    return () => {
+      if (ended) return
+      ended = true
+      this.batchDepth -= 1
+      if (this.batchDepth === 0 && this.batchDirty) {
+        this.batchDirty = false
+        this.notifyListeners()
+      }
+    }
+  }
+
   private publish(): void {
-    const next = Array.from(this.categories.values()).sort(
-      (a, b) =>
-        (a.order ?? DEFAULT_CATEGORY_ORDER) - (b.order ?? DEFAULT_CATEGORY_ORDER) ||
-        a.id.localeCompare(b.id)
-    )
-    this.stateSource.set(next)
+    this.snapshotDirty = true
+    if (this.batchDepth > 0) {
+      this.batchDirty = true
+      return
+    }
+    this.notifyListeners()
+  }
+
+  private notifyListeners(): void {
+    if (this.listeners.size === 0) return
+    for (const listener of Array.from(this.listeners)) {
+      listener()
+    }
   }
 }
 

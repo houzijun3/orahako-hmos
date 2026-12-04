@@ -1,6 +1,6 @@
-import { Context } from "@cordisjs/core"
 import {
-  createObservableSource,
+  CONTEXT_INTERNALS,
+  type Context,
   declareContributionChildren,
   definePlugin,
   isStoreDefinition,
@@ -58,13 +58,17 @@ export class PluginSlotRegistry
   implements PluginSlotRegistryService, ScopedPluginService<PluginSlotService>
 {
   readonly state: ObservableSource<PluginSlotRegistrySnapshot>
-  private readonly stateSource: ReturnType<
-    typeof createObservableSource<PluginSlotRegistrySnapshot>
-  >
+  private readonly listeners = new Set<() => void>()
   private readonly declarations = new Map<SlotName, InternalDeclaration>()
   private readonly contributions = new Map<string, InternalContribution>()
   private readonly injectWatchers = new Set<InjectWatcher>()
   private readonly activeManualCollectors: Array<Array<() => void>> = []
+  private cachedSnapshot: PluginSlotRegistrySnapshot = {
+    declarations: [{ name: "root", kind: "single" }],
+    contributions: [],
+  }
+  private snapshotDirty = false
+  private indexDirty = false
   private slotIndex = new Map<SlotName, readonly SlotContribution[]>()
   private keyedSlotIndex = new Map<SlotName, Map<string, readonly SlotContribution[]>>()
   private generation = 0
@@ -75,13 +79,9 @@ export class PluginSlotRegistry
   constructor() {
     const rootDeclaration: InternalDeclaration = { name: "root", kind: "single", refs: 1 }
     this.declarations.set("root", rootDeclaration)
-    this.stateSource = createObservableSource<PluginSlotRegistrySnapshot>({
-      declarations: [{ name: "root", kind: "single" }],
-      contributions: [],
-    })
     this.state = {
-      getSnapshot: this.stateSource.getSnapshot,
-      subscribe: this.stateSource.subscribe,
+      getSnapshot: this.getSnapshot,
+      subscribe: this.subscribe,
     }
   }
 
@@ -118,9 +118,11 @@ export class PluginSlotRegistry
   }
 
   getSnapshot = (): PluginSlotRegistrySnapshot => {
-    // Authoritative live view: nested registrations during a batched teardown
-    // must observe declarations removed earlier in the same batch.
-    return this.buildSnapshot()
+    if (this.snapshotDirty) {
+      this.snapshotDirty = false
+      this.cachedSnapshot = this.buildSnapshot()
+    }
+    return this.cachedSnapshot
   }
 
   hasDeclaration = (slotName: SlotName): boolean => {
@@ -128,7 +130,10 @@ export class PluginSlotRegistry
   }
 
   subscribe = (listener: () => void): (() => void) => {
-    return this.stateSource.subscribe(listener)
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
   }
 
   declare = (slot: PluginSlotDeclaration): (() => void) => {
@@ -190,11 +195,54 @@ export class PluginSlotRegistry
   select = (name: SlotName, itemKey?: string): readonly SlotContribution[] => {
     const declaration = this.declarations.get(name)
     if (!declaration) return EMPTY_CONTRIBUTIONS
+    if (this.indexDirty) {
+      this.rebuildIndexes()
+    }
     if (declaration.kind === "keyed") {
       if (itemKey === undefined) return EMPTY_CONTRIBUTIONS
       return this.keyedSlotIndex.get(name)?.get(itemKey) ?? EMPTY_CONTRIBUTIONS
     }
     return this.slotIndex.get(name) ?? EMPTY_CONTRIBUTIONS
+  }
+
+  selectForPage = (
+    name: SlotName,
+    itemKey: string | undefined,
+    activePageKey: string
+  ): readonly SlotContribution[] => {
+    const declaration = this.declarations.get(name)
+    if (!declaration) return EMPTY_CONTRIBUTIONS
+    if (declaration.kind === "keyed" && itemKey === undefined) return EMPTY_CONTRIBUTIONS
+
+    if (declaration.kind === "single" || declaration.kind === "keyed") {
+      let selected: SlotContribution | undefined
+      for (const contribution of this.getSnapshot().contributions) {
+        if (contribution.slot !== name) continue
+        if (
+          contribution.page !== undefined &&
+          `${contribution.pluginId}:${contribution.page}` !== activePageKey
+        ) {
+          continue
+        }
+        if (declaration.kind === "keyed" && contribution.key !== itemKey) continue
+        if (
+          !selected ||
+          (contribution.priority ?? DEFAULT_PRIORITY) < (selected.priority ?? DEFAULT_PRIORITY) ||
+          ((contribution.priority ?? DEFAULT_PRIORITY) ===
+            (selected.priority ?? DEFAULT_PRIORITY) &&
+            contribution.id.localeCompare(selected.id) < 0)
+        ) {
+          selected = contribution
+        }
+      }
+      return selected ? [selected] : EMPTY_CONTRIBUTIONS
+    }
+
+    return this.select(name, itemKey).filter(
+      (contribution) =>
+        contribution.page === undefined ||
+        `${contribution.pluginId}:${contribution.page}` === activePageKey
+    )
   }
 
   register<
@@ -310,6 +358,7 @@ export class PluginSlotRegistry
       slot: spec.slot,
       ...(spec.priority !== undefined ? { priority: spec.priority } : {}),
       ...(spec.order !== undefined ? { order: spec.order } : {}),
+      ...(spec.page !== undefined ? { page: spec.page } : {}),
       ...(spec.key !== undefined ? { key: spec.key } : {}),
       ...(spec.dictionary !== undefined ? { dictionary: spec.dictionary } : {}),
       ...(spec.children !== undefined ? { children: spec.children } : {}),
@@ -423,41 +472,44 @@ export class PluginSlotRegistry
 
   private activateWatcher(watcher: InjectWatcher, rethrowOnError: boolean): void {
     if (watcher.permanentlyDisposed || watcher.unwindCurrentRun) return
-    if (watcher.registrantCtx && !watcher.registrantCtx.scope.isActive) return
+    const internals = watcher.registrantCtx?.[CONTEXT_INTERNALS]
+    if (internals?.isDisposed) return
 
-    const beforeScopeDisposables = watcher.registrantCtx
-      ? new Set(watcher.registrantCtx.scope.disposables)
-      : undefined
     const manualCollector: Array<() => void> = []
     this.activeManualCollectors.push(manualCollector)
 
     let returnedDisposer: void | (() => void)
-    try {
-      returnedDisposer = watcher.callback()
-    } catch (error) {
+    let addedScopeDisposables: readonly (() => void)[] = []
+    if (internals) {
+      const captured = internals.captureDisposables(() => watcher.callback())
       this.activeManualCollectors.pop()
-      const partialScopeDisposables =
-        watcher.registrantCtx && beforeScopeDisposables
-          ? watcher.registrantCtx.scope.disposables.filter((d) => !beforeScopeDisposables.has(d))
-          : []
-      for (let i = manualCollector.length - 1; i >= 0; i -= 1) {
-        manualCollector[i]?.()
+      addedScopeDisposables = captured.disposables
+      if (captured.hasError) {
+        for (let i = manualCollector.length - 1; i >= 0; i -= 1) {
+          manualCollector[i]?.()
+        }
+        for (let i = addedScopeDisposables.length - 1; i >= 0; i -= 1) {
+          addedScopeDisposables[i]?.()
+        }
+        if (rethrowOnError) {
+          throw captured.error
+        }
+        internals.reportError(captured.error)
+        return
       }
-      for (let i = partialScopeDisposables.length - 1; i >= 0; i -= 1) {
-        partialScopeDisposables[i]?.()
-      }
-      if (rethrowOnError || !watcher.registrantCtx) {
+      returnedDisposer = captured.value
+    } else {
+      try {
+        returnedDisposer = watcher.callback()
+      } catch (error) {
+        this.activeManualCollectors.pop()
+        for (let i = manualCollector.length - 1; i >= 0; i -= 1) {
+          manualCollector[i]?.()
+        }
         throw error
       }
-      watcher.registrantCtx.emit(watcher.registrantCtx, "internal/error", error)
-      return
+      this.activeManualCollectors.pop()
     }
-
-    this.activeManualCollectors.pop()
-    const addedScopeDisposables =
-      watcher.registrantCtx && beforeScopeDisposables
-        ? watcher.registrantCtx.scope.disposables.filter((d) => !beforeScopeDisposables.has(d))
-        : []
 
     let unwound = false
     watcher.unwindCurrentRun = () => {
@@ -546,20 +598,32 @@ export class PluginSlotRegistry
     }
   }
 
+  beginBatch(): () => void {
+    this.batchDepth += 1
+    let ended = false
+    return () => {
+      if (ended) return
+      ended = true
+      this.batchDepth -= 1
+      if (this.batchDepth === 0 && this.batchDirty) {
+        this.batchDirty = false
+        this.notifyListeners()
+      }
+    }
+  }
+
   private markDirty(): void {
+    this.snapshotDirty = true
+    this.indexDirty = true
     this.batchDirty = true
   }
 
   private withBatch<T>(fn: () => T): T {
-    this.batchDepth += 1
+    const end = this.beginBatch()
     try {
       return fn()
     } finally {
-      this.batchDepth -= 1
-      if (this.batchDepth === 0 && this.batchDirty) {
-        this.batchDirty = false
-        this.publish()
-      }
+      end()
     }
   }
 
@@ -584,8 +648,9 @@ export class PluginSlotRegistry
     return { declarations, contributions }
   }
 
-  private publish(): void {
-    const snapshot = this.buildSnapshot()
+  private rebuildIndexes(): void {
+    this.indexDirty = false
+    const snapshot = this.getSnapshot()
     const nextSlotIndex = new Map<SlotName, SlotContribution[]>()
     const nextKeyedIndex = new Map<SlotName, Map<string, SlotContribution[]>>()
 
@@ -637,7 +702,13 @@ export class PluginSlotRegistry
 
     this.slotIndex = nextSlotIndex
     this.keyedSlotIndex = nextKeyedIndex
-    this.stateSource.set(snapshot)
+  }
+
+  private notifyListeners(): void {
+    if (this.listeners.size === 0) return
+    for (const listener of Array.from(this.listeners)) {
+      listener()
+    }
   }
 }
 

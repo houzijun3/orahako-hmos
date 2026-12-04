@@ -1,4 +1,3 @@
-import { FilePenLine } from "lucide-react"
 import {
   hasSlice,
   requireSlice,
@@ -6,26 +5,16 @@ import {
   type MakeupExamCourse,
   type MakeupExamSignupInput,
 } from "@orahako/academic-sdk"
-import { definePlugin, PLUGIN_API_VERSION, type PluginManifest } from "@orahako/sdk"
+import { definePlugin } from "@orahako/sdk"
 import { refreshActiveQueries } from "@orahako/academic-kit"
 import { makeupExamsDictionary, type MakeupExamsDictionary } from "./dictionary"
+import { MAKEUP_EXAMS_ID, makeupExamsManifest, makeupExamsNavSpec } from "./meta"
 import { MakeupExamsPage, type MakeupExamsPageInject } from "./page"
 import { createMakeupCourseQueryController, type MakeupCourseFilter } from "./query-source"
 
-export const MAKEUP_EXAMS_PLUGIN_ID = "orahako.makeup-exams"
+export const MAKEUP_EXAMS_PLUGIN_ID = MAKEUP_EXAMS_ID
 
 export type { MakeupCourseFilter, MakeupExamsDictionary }
-
-const makeupExamsManifest: PluginManifest = {
-  id: MAKEUP_EXAMS_PLUGIN_ID,
-  name: "补考查询",
-  version: "1.0.0",
-  apiVersion: PLUGIN_API_VERSION,
-  kind: "feature",
-  entry: "index.js",
-  description: "补考批次与课程查询及在线补考报名",
-  inject: ["ui", "i18n", "provider", "session", "query"],
-}
 
 export const makeupExamsPlugin = definePlugin({
   manifest: makeupExamsManifest,
@@ -101,16 +90,7 @@ export const makeupExamsPlugin = definePlugin({
       MakeupExamsPage
     )
 
-    ui.registerNavigation({
-      id: "makeup-exams",
-      title: "补考查询",
-      titleKey: "navTitle",
-      page: "index",
-      icon: FilePenLine,
-      group: "academic",
-      order: 35,
-      capability: "makeupExams",
-    })
+    ui.registerNavigation(makeupExamsNavSpec)
 
     ctx.effect(() => () => {
       disposed = true

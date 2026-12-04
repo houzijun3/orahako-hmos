@@ -1,16 +1,24 @@
-import { Context, Service, type Events } from "@cordisjs/core"
+import {
+  CONTEXT_PIPELINE,
+  Context,
+  type Disposable,
+  type DisposableLike,
+  type EventOptions,
+  type Events,
+} from "./context"
 import type { PluginManifest } from "./manifest"
-import "./services"
+import type { OrahakoServiceMap } from "./services"
+import type { PluginNavigationDefinition } from "./ui"
 
-export { Context, Service }
-export type { Events }
+export { Context }
+export type { Disposable, DisposableLike, EventOptions, Events }
 
 export type PluginConfig = Record<string, unknown>
 
 /**
  * A root service may implement this protocol when consumers need a facade
  * bound to their own plugin identity. The runtime recreates the facade whenever
- * Cordis restarts the consumer after a root-service replacement.
+ * it restarts the consumer after a root-service replacement.
  */
 export const PLUGIN_SERVICE_SCOPE = Symbol.for("orahako.plugin-service.scope")
 
@@ -27,8 +35,8 @@ export function isScopedPluginService(value: unknown): value is ScopedPluginServ
 
 /**
  * Attaches disposal via `ctx.effect` before publishing a registration. A
- * continuation holding a disposed plugin context throws `INACTIVE_EFFECT`
- * before it can leak global state.
+ * continuation holding a disposed plugin context throws before it can leak
+ * global state.
  */
 export function trackPluginRegistration(
   ctx: Pick<Context, "effect">,
@@ -37,83 +45,41 @@ export function trackPluginRegistration(
   return ctx.effect(() => register())
 }
 
-type BuiltinCordisKeys =
-  | "using"
-  | "inject"
-  | "plugin"
-  | "scope"
-  | "runtime"
-  | "effect"
-  | "collect"
-  | "accept"
-  | "decline"
-  | "get"
-  | "set"
-  | "provide"
-  | "accessor"
-  | "alias"
-  | "mixin"
-  | "parallel"
-  | "emit"
-  | "serial"
-  | "waterfall"
-  | "bail"
-  | "on"
-  | "once"
-  | "off"
-  | "start"
-  | "stop"
-  | "root"
-  | "lifecycle"
-  | "reflect"
-  | "registry"
-  | "config"
-  | "name"
-  | "events"
-  | "state"
-  | "extend"
-  | "isolate"
-  | "intercept"
+export type InjectableServiceKey = Extract<keyof OrahakoServiceMap, string>
 
-export type InjectableServiceKey = Exclude<Extract<keyof Context, string>, BuiltinCordisKeys>
-
-export type CordisLifecycleKeys =
-  | typeof Context.events
-  | "lifecycle"
+export type PluginContextLifecycleKeys =
+  | typeof CONTEXT_PIPELINE
   | "effect"
   | "on"
   | "once"
   | "off"
   | "emit"
-  | "parallel"
-  | "serial"
-  | "bail"
 
 export interface PluginServiceSetter {
   set<S extends InjectableServiceKey>(
     name: S,
-    value: Context[S] | ScopedPluginService<Context[S]> | undefined
+    value: OrahakoServiceMap[S] | ScopedPluginService<OrahakoServiceMap[S]> | undefined
   ): () => void
 }
 
 /**
  * Optional services remain visible on the scoped context but may be absent
- * at runtime. Cordis keeps such plugins active; the kernel remounts them when
- * the optional service appears, is replaced, or is revoked.
+ * at runtime. The kernel keeps such plugins active and remounts them when
+ * an optional service appears, is replaced, or is revoked.
  */
 export type OptionalScopedPluginServices<O extends readonly InjectableServiceKey[]> = {
-  [P in O[number]]?: Context[P]
+  [P in O[number]]?: OrahakoServiceMap[P]
 }
 
 /**
  * Statically exposes ONLY the services declared in `inject` plus optional
- * services from `optionalInject`, Cordis lifecycle/event methods and typed
- * service registration (`set`).
+ * services from `optionalInject`, lifecycle/event methods, and typed `set`.
  */
 export type ScopedPluginContext<
   K extends readonly InjectableServiceKey[] = readonly [],
   O extends readonly InjectableServiceKey[] = readonly [],
-> = Pick<Context, CordisLifecycleKeys | K[number]> &
+> = Pick<Context, PluginContextLifecycleKeys> &
+  Pick<OrahakoServiceMap, K[number]> &
   OptionalScopedPluginServices<O> &
   PluginServiceSetter
 
@@ -147,6 +113,77 @@ export interface AnyDefinedPlugin {
   readonly optionalInject?: readonly InjectableServiceKey[]
   readonly configSchema?: Record<string, unknown>
   apply(ctx: Context, config: never): void | Promise<void>
+}
+
+export interface LazyPageDescriptor {
+  readonly id: string
+  readonly route?: string
+  readonly title?: string
+  readonly titleKey?: string
+  readonly capability?: string
+  readonly requiresProvider?: boolean
+  readonly primary?: boolean
+  readonly fullscreen?: boolean
+  readonly mobileHeader?: "large" | "compact"
+  readonly parent?: string
+  readonly root?: boolean
+  readonly dictionary?: unknown
+}
+
+export interface LazyPluginSpec {
+  readonly manifest: PluginManifest
+  readonly configSchema?: Record<string, unknown>
+  readonly pages?: readonly LazyPageDescriptor[]
+  readonly navigation?: readonly PluginNavigationDefinition[]
+  load(): Promise<AnyDefinedPlugin | { readonly default: AnyDefinedPlugin }>
+}
+
+export interface LazyDefinedPlugin {
+  readonly lazy: true
+  readonly manifest: PluginManifest
+  readonly configSchema?: Record<string, unknown>
+  readonly pages: readonly LazyPageDescriptor[]
+  readonly navigation: readonly PluginNavigationDefinition[]
+  load(): Promise<AnyDefinedPlugin>
+}
+
+export function isLazyDefinedPlugin(value: unknown): value is LazyDefinedPlugin {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "lazy" in value &&
+    value.lazy === true &&
+    "manifest" in value &&
+    "load" in value &&
+    typeof value.load === "function"
+  )
+}
+
+export function defineLazyPlugin(spec: LazyPluginSpec): LazyDefinedPlugin {
+  const resolvedSchema = spec.configSchema ?? spec.manifest.configSchema
+  const manifest: PluginManifest =
+    resolvedSchema !== undefined && spec.manifest.configSchema === undefined
+      ? { ...spec.manifest, configSchema: resolvedSchema }
+      : spec.manifest
+  let loadedPromise: Promise<AnyDefinedPlugin> | undefined
+
+  return {
+    lazy: true,
+    manifest,
+    ...(resolvedSchema !== undefined ? { configSchema: resolvedSchema } : {}),
+    pages: spec.pages ? [...spec.pages] : [],
+    navigation: spec.navigation ? [...spec.navigation] : [],
+    load() {
+      if (!loadedPromise) {
+        const pending = spec.load().then((mod) => ("default" in mod ? mod.default : mod))
+        loadedPromise = pending
+        void pending.catch(() => {
+          if (loadedPromise === pending) loadedPromise = undefined
+        })
+      }
+      return loadedPromise
+    },
+  }
 }
 
 export function definePlugin<

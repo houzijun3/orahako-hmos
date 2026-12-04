@@ -160,16 +160,13 @@ export interface OrahakoServiceMap {
   schedule: ScheduleService
 }
 
-declare module "@cordisjs/core" {
-  interface Context extends OrahakoServiceMap {}
-
-  interface Events {
-    "http/request"(
-      request: HttpRequest
-    ): HttpRequest | void | undefined | Promise<HttpRequest | void | undefined>
-    "http/response"(
-      response: HttpResponse,
-      request: HttpRequest
-    ): HttpResponse | void | undefined | Promise<HttpResponse | void | undefined>
-  }
+export interface OrahakoEventMap {
+  dispose(): void | Promise<void>
+  "http/request"(
+    request: HttpRequest
+  ): HttpRequest | void | undefined | Promise<HttpRequest | void | undefined>
+  "http/response"(
+    response: HttpResponse,
+    request: HttpRequest
+  ): HttpResponse | void | undefined | Promise<HttpResponse | void | undefined>
 }

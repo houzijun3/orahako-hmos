@@ -12,12 +12,10 @@
     "@orahako/ui-primitives": "workspace:*"
   },
   "peerDependencies": {
-    "@cordisjs/core": "^3.18.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@cordisjs/core": "3.18.1",
     "@orahako/kernel": "workspace:*",
     "@orahako/runtime-http": "workspace:*",
     "@orahako/runtime-i18n": "workspace:*",

@@ -1,4 +1,3 @@
-import { BookOpen } from "lucide-react"
 import { refreshActiveQueries } from "@orahako/academic-kit"
 import {
   hasSlice,
@@ -7,13 +6,9 @@ import {
   type AcademicWarning,
   type TrainingPlan,
 } from "@orahako/academic-sdk"
-import {
-  definePlugin,
-  PLUGIN_API_VERSION,
-  type NetworkTaskHandle,
-  type PluginManifest,
-} from "@orahako/sdk"
+import { definePlugin, type NetworkTaskHandle } from "@orahako/sdk"
 import { trainingPlanDictionary, type TrainingPlanDictionary } from "./dictionary"
+import { TRAINING_PLAN_ID, trainingPlanManifest, trainingPlanNavSpec } from "./meta"
 import {
   TrainingPlanPage,
   type TrainingPlanFilterInput,
@@ -21,7 +16,7 @@ import {
   type TrainingPlanPageProps,
 } from "./page"
 
-export const TRAINING_PLAN_PLUGIN_ID = "orahako.training-plan"
+export const TRAINING_PLAN_PLUGIN_ID = TRAINING_PLAN_ID
 
 const DEFAULT_TTL_MS = 1000 * 60 * 60 * 24
 
@@ -30,17 +25,6 @@ export type {
   TrainingPlanFilterInput,
   TrainingPlanPageInject,
   TrainingPlanPageProps,
-}
-
-const trainingPlanManifest: PluginManifest = {
-  id: TRAINING_PLAN_PLUGIN_ID,
-  name: "培养方案",
-  version: "1.0.0",
-  apiVersion: PLUGIN_API_VERSION,
-  kind: "feature",
-  entry: "index.js",
-  description: "学业完成情况、重新计算与个人培养方案课程列表",
-  inject: ["ui", "i18n", "provider", "session", "query", "http"],
 }
 
 export const trainingPlanPlugin = definePlugin({
@@ -153,16 +137,7 @@ export const trainingPlanPlugin = definePlugin({
       TrainingPlanPage
     )
 
-    ui.registerNavigation({
-      id: "training-plan",
-      title: "培养方案",
-      titleKey: "navTitle",
-      page: "index",
-      icon: BookOpen,
-      group: "academic",
-      order: 50,
-      capability: "trainingPlan",
-    })
+    ui.registerNavigation(trainingPlanNavSpec)
 
     ctx.effect(() => () => {
       disposed = true

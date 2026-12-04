@@ -345,7 +345,7 @@ describe("@orahako/runtime-native", () => {
     expect(requestPermission).toHaveBeenCalledOnce()
   })
 
-  it("wires nativeRuntimePlugin and widgetRuntimePlugin through Cordis and invokes widget capabilities", async () => {
+  it("wires nativeRuntimePlugin and widgetRuntimePlugin through PluginRuntime and invokes widget capabilities", async () => {
     companionMocks.isNative = true
     companionMocks.describe.mockResolvedValue({
       capabilities: [

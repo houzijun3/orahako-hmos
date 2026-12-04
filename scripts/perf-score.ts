@@ -2,8 +2,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join, resolve } from "node:path"
 import { performance } from "node:perf_hooks"
 import { fileURLToPath } from "node:url"
-import { Context } from "@cordisjs/core"
-
 import { validatePluginConfig } from "../packages/core/kernel/src/config.ts"
 import {
   beginPluginBoot,
@@ -11,7 +9,7 @@ import {
   markPluginStarted,
   resetPluginRecovery,
 } from "../packages/core/kernel/src/recovery.ts"
-import { defineStore, PLUGIN_SERVICE_SCOPE } from "@orahako/sdk"
+import { Context, defineStore, PLUGIN_SERVICE_SCOPE } from "@orahako/sdk"
 import type { PluginManifest } from "@orahako/sdk"
 import type { Course } from "@orahako/academic-sdk"
 import {

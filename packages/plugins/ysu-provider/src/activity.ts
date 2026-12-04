@@ -135,6 +135,7 @@ export const ysuPluginTranslations: PluginTranslations = {
   zh: {
     app: {
       sessionExpired: "登录会话已过期，请重新验证身份",
+      serviceAuthRequired: "当前服务需要重新验证统一认证",
     },
     autoLogin: {
       captchaRequired: "当前登录需要图形验证码，请手动重新登录",
@@ -179,6 +180,7 @@ export const ysuPluginTranslations: PluginTranslations = {
   en: {
     app: {
       sessionExpired: "Session expired, please sign in again",
+      serviceAuthRequired: "This service requires unified sign-in re-verification",
     },
     autoLogin: {
       captchaRequired: "Captcha is required, please sign in manually",

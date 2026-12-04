@@ -176,6 +176,11 @@ export type SlotRegistrationSpec<
   readonly priority?: number
   /** Ascending render order for list and chain slots. */
   readonly order?: number
+  /**
+   * Optional owning-plugin page id (e.g. `"index"`). When set, shells skip
+   * mounting this contribution unless `${pluginId}:${page}` is the active page.
+   */
+  readonly page?: string
   readonly dictionary?: Dict
   readonly children?: Children
   readonly store?: Store
@@ -194,6 +199,7 @@ export interface SlotContribution {
   readonly slot: SlotName
   readonly priority?: number
   readonly order?: number
+  readonly page?: string
   readonly key?: string
   readonly dictionary?: unknown
   readonly children?: ChildrenSpec

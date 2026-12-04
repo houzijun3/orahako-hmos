@@ -94,7 +94,7 @@ import {
 } from "@orahako/academic-sdk"
 import type { YSUContextSource } from "./context"
 import { YSU_GPA_SCALE, YSU_GRADE_SCALE } from "./grade-letters"
-import { CASError, CASProtocolError, CASSessionChangedError } from "./protocol/cas"
+import { CASError, CASProtocolError, CASSessionChangedError, IPBlockedError } from "./protocol/cas"
 import type {
   AcademicCompletion as ProtocolAcademicCompletion,
   Course as JWXTCourse,
@@ -1079,26 +1079,41 @@ export function createYsuSchoolProvider(source: YSUContextSource): YsuSchoolProv
         if (e instanceof CASSessionChangedError) {
           throw new ProviderError(ProviderErrorCode.AUTH_REQUIRED, e.message, e, 401)
         }
-        let error = runtime.auth.mapCASSessionError(e)
-        if (!error) {
-          if (e instanceof CASProtocolError) {
-            error = new ProviderError(ProviderErrorCode.BACKEND_PROTOCOL_ERROR, e.message, e, 500)
-          } else if (e instanceof CASError) {
-            error = new ProviderError(ProviderErrorCode.BACKEND_BUSINESS_ERROR, e.message, e, 500)
-          } else {
-            error = wrapError(e)
+        if (e instanceof IPBlockedError) {
+          throw new ProviderError(ProviderErrorCode.RATE_LIMITED, e.message, e, 429)
+        }
+        const error = runtime.auth.mapCASSessionError(e)
+        if (error) {
+          const current = runtime.ctx.session.getSnapshot()
+          if (
+            lifecycleGeneration === capturedGeneration &&
+            current.isAuthenticated &&
+            isSameIdentity()
+          ) {
+            // A rejected service ticket is service-scoped: CAS may require
+            // re-authentication for that service (e.g. an HTTP seat URL) while
+            // the primary session is still valid. Confirm the real session
+            // state before surfacing a global expiry.
+            const stillAuthenticated = await runtime.auth.isAuthenticated().catch(() => true)
+            if (stillAuthenticated) {
+              throw new ProviderError(
+                ProviderErrorCode.AUTH_REQUIRED,
+                runtime.ctx.i18n.t("app.serviceAuthRequired"),
+                e,
+                401
+              )
+            }
+            runtime.ctx.session.setSessionExpired(true)
           }
+          throw error
         }
-        const current = runtime.ctx.session.getSnapshot()
-        if (
-          lifecycleGeneration === capturedGeneration &&
-          error.code === ProviderErrorCode.AUTH_SESSION_EXPIRED &&
-          current.isAuthenticated &&
-          isSameIdentity()
-        ) {
-          runtime.ctx.session.setSessionExpired(true)
+        if (e instanceof CASProtocolError) {
+          throw new ProviderError(ProviderErrorCode.BACKEND_PROTOCOL_ERROR, e.message, e, 500)
         }
-        throw error
+        if (e instanceof CASError) {
+          throw new ProviderError(ProviderErrorCode.BACKEND_BUSINESS_ERROR, e.message, e, 500)
+        }
+        throw wrapError(e)
       }
     },
   }

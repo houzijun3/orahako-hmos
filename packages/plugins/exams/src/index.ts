@@ -328,6 +328,7 @@ export const examsPlugin = definePlugin({
         {
           id: "exams-header-actions",
           slot: "shell.header.actions",
+          page: "index",
           dictionary: examsDictionary,
           store: viewStore,
           inject: (): ExamsHeaderActionsInject => ({

@@ -473,7 +473,6 @@ describe("package architecture & hygiene gates", () => {
     const allowedRuntimePackages: Record<string, true> = {
       "@orahako/sdk": true,
       "@orahako/academic-sdk": true,
-      "@cordisjs/core": true,
     }
 
     const importPattern = /(?:import|export)\s+(?:type\s+)?(?:[^"']*?\s+from\s+)?["']([^"']+)["']/g

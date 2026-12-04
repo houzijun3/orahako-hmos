@@ -1,16 +1,19 @@
 Orahako HarmonyOS port (orahako-hmos)
 
 Upstream: https://github.com/Youwenqwq/orahako
-Base: v0.15.0-canary.11, 6dbbcf9c75952b96c9d9c14313edccb9945326fc
+Base: v0.15.0-canary.12 plus subsequent fixes, ba4fd7a3e8def812895c4b22dd80f7d91f70a0fa
 Port: https://github.com/houzijun3/orahako-hmos
 
 This is a modified version of Orahako, maintained by houzijun3.
-Modification date: 2026-12-04.
+Modification date: 2026-12-05.
 Changes include the HarmonyOS ArkWeb/ArkTS host, native networking and
 secure storage, platform and plugin integration, build/signing scripts,
 and development, verification and source-release documentation.
 Version 0.1.1 adds manual HAP checks/download/export, current project links,
 and an offline catalog of production dependency licenses and acknowledgments.
+Version 0.1.2 adds grouped system and runtime diagnostics.
+Version 0.1.3 integrates the lightweight plugin kernel, lazy activation,
+and CAS IP-freeze/session-expiry fixes while retaining the Harmony host.
 See the Git history and ATTRIBUTION.md for the changes and reused code.
 
 The upstream authors and contributors retain their existing copyrights.

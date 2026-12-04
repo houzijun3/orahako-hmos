@@ -1,4 +1,4 @@
-import type { AnyDefinedPlugin, PluginConfig } from "./plugin"
+import type { AnyDefinedPlugin, LazyDefinedPlugin, PluginConfig } from "./plugin"
 
 export interface CompositionDefaults {
   /** Fully-qualified shell key: `<plugin-id>:<shell-id>`. */
@@ -71,7 +71,7 @@ export function defineBundle<const B extends CompositionBundle>(bundle: B): B {
   return bundle
 }
 
-export type CompositionPlugin = AnyDefinedPlugin
+export type CompositionPlugin = AnyDefinedPlugin | LazyDefinedPlugin
 
 export interface CompositionSource {
   /** Installed application version used for market/update compatibility. */

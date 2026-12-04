@@ -1,8 +1,8 @@
-import { Gauge } from "lucide-react"
 import { refreshActiveQueries } from "@orahako/academic-kit"
-import { definePlugin, PLUGIN_API_VERSION, type PluginManifest } from "@orahako/sdk"
+import { definePlugin } from "@orahako/sdk"
 import { comprehensiveDictionary, type ComprehensiveDictionary } from "./dictionary"
 import { ComprehensiveHeaderActions, type ComprehensiveHeaderActionsInject } from "./header-actions"
+import { COMPREHENSIVE_ID, comprehensiveManifest, comprehensiveNavSpec } from "./meta"
 import {
   ComprehensivePage,
   type ComprehensivePageInject,
@@ -16,7 +16,7 @@ import {
 import "./slots"
 import { comprehensiveViewStore } from "./view-store"
 
-export const COMPREHENSIVE_PLUGIN_ID = "orahako.comprehensive"
+export const COMPREHENSIVE_PLUGIN_ID = COMPREHENSIVE_ID
 
 const SIX_HOUR_TTL_MS = 1000 * 60 * 60 * 6
 const DEFAULT_TTL_MS = 1000 * 60 * 60 * 24
@@ -27,17 +27,6 @@ export type {
   ComprehensivePageProps,
   ComprehensiveSources,
   ComprehensiveTermSelection,
-}
-
-const comprehensiveManifest: PluginManifest = {
-  id: COMPREHENSIVE_PLUGIN_ID,
-  name: "综合测评",
-  version: "1.0.0",
-  apiVersion: PLUGIN_API_VERSION,
-  kind: "feature",
-  entry: "index.js",
-  description: "综测成绩、指标对比、历年总览与学业成绩报告",
-  inject: ["ui", "slots", "router", "i18n", "provider", "session", "query"],
 }
 
 export const comprehensivePlugin = definePlugin({
@@ -63,6 +52,7 @@ export const comprehensivePlugin = definePlugin({
         {
           id: "comprehensive-header-actions",
           slot: "shell.header.actions",
+          page: "index",
           dictionary: comprehensiveDictionary,
           store: viewStore,
           inject: (): ComprehensiveHeaderActionsInject => ({
@@ -108,16 +98,7 @@ export const comprehensivePlugin = definePlugin({
       ComprehensivePage
     )
 
-    ui.registerNavigation({
-      id: "comprehensive",
-      title: "综合测评",
-      titleKey: "navTitle",
-      page: "index",
-      icon: Gauge,
-      group: "platform",
-      order: 30,
-      capability: "comprehensive",
-    })
+    ui.registerNavigation(comprehensiveNavSpec)
 
     ctx.effect(() => () => {
       sources.dispose()

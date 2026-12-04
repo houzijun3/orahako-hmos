@@ -10,8 +10,10 @@ export interface KernelTelemetryService {
   }>
 }
 
-declare module "@cordisjs/core" {
-  interface Context {
+import "@orahako/sdk"
+
+declare module "@orahako/sdk" {
+  interface OrahakoServiceMap {
     kernelTelemetry: KernelTelemetryService
   }
 }

@@ -6,7 +6,7 @@
 <div align="center">
   <img src="public/icon.svg" alt="Orahako" width="88" height="88" />
   <h1>酸橙盒 Orahako</h1>
-  <p>面向大学通用线上服务的第三方客户端，构建于 <strong>Cordis</strong> 插件架构之上</p>
+  <p>面向大学通用线上服务的第三方客户端，构建于可替换微内核插件架构之上</p>
   <p>
     <a href="PLUGIN_ARCHITECTURE.md">插件组合架构</a> ·
     <a href="docs/UI_GUIDELINES.md">UI 规范</a> ·
@@ -19,7 +19,7 @@
 > [!NOTE]
 > 本项目处于 **0.x 开发者预览阶段**。API v1、清单格式、Slot、Provider 与运行时行为可能发生不兼容变更；插件作者应约束 `apiVersion` 与 `minAppVersion`。
 
-内核只负责组合、ZIP / Cordis 生命周期、恢复和通用 Native bridge；通用应用服务、可选教务运行时、燕大 Provider 与默认界面都由可替换插件提供。
+内核只负责组合、ZIP / 插件作用域生命周期、恢复和通用 Native bridge；通用应用服务、可选教务运行时、燕大 Provider 与默认界面都由可替换插件提供。
 
 ## 架构速览
 
@@ -35,7 +35,7 @@ API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI�
 
 上游 Android 版仍可从 [原项目 Releases](https://github.com/Youwenqwq/orahako/releases) 获取 APK。Web 端是同一代码库的静态导出 PWA；原生端通过 Capacitor 打包，支持 OTA 热更新与外壳版本检测。应用内插件管理器可以安装市场包或可信来源的本地 ZIP。插件与应用同权，可访问凭据、会话、网络与 Native 能力，请只安装可信来源。
 
-外部插件源码维护于 [`Youwenqwq/orahako-plugins`](https://github.com/Youwenqwq/orahako-plugins)。[`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 的 `main` 分支合并后自动将紧凑 schema-v1 索引同步到 EdgeOne KV；客户端优先读取 `https://orahako.welain.com/api/plugins`，失败时回退 Registry 的 GitHub Raw。ZIP 仍由索引 `zipUrl` 指向的 Registry GitHub Raw 承载，不复制到 EdgeOne。`/api/plugins` 复用 `STATS_KV`，Registry 同步使用独立 `REGISTRY_TOKEN` 鉴权。
+外部插件源码维护于 [`Youwenqwq/orahako-plugins`](https://github.com/Youwenqwq/orahako-plugins)。[`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 的 `main` 分支合并后自动将产物归档至 GitHub Releases、上传至 Cloudflare R2（`https://orahako-cdn.uwen.me/plugins/<id>/<version>.zip`），并将紧凑 schema-v1 索引同步到 EdgeOne `STATS_KV`（独立 `REGISTRY_TOKEN` 鉴权）；客户端优先读取 `https://orahako.welain.com/api/plugins`，失败时回退 Registry GitHub Raw，插件 ZIP 由 `zipUrl` 指向的 R2 直接分发并校验 SHA-256。
 
 ### 数据与兼容性
 

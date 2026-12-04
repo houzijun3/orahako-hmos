@@ -28,7 +28,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
   if (service === "app") {
-    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.2", versionCode: 3 }
+    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.3", versionCode: 4 }
     if (method === "getEnvironmentInfo") return {
       collectedAt: "2026-12-04T12:00:00.000Z",
       sections: [
@@ -69,7 +69,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
     return null
   }
   if (service === "http") {
-    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.3", versionCode: 4, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.3-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.3", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.3/orahako-0.1.3-unsigned.hap" })).toString("base64") }
+    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.4", versionCode: 5, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.4-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.4", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.4/orahako-0.1.4-unsigned.hap" })).toString("base64") }
     return {
       status: 200,
       url: payload.url,
@@ -116,9 +116,12 @@ await context.route("**/*", async (route) => {
 })
 try {
   const page = await context.newPage()
-  const waitForBoot = () => page.waitForFunction(() =>
-    JSON.parse(localStorage.getItem("orahako-plugin-recovery") ?? "{}").phase === "ready"
-  )
+  const waitForBoot = async () => {
+    await page.waitForFunction(() =>
+      JSON.parse(localStorage.getItem("orahako-plugin-recovery") ?? "{}").phase === "ready"
+    )
+    await page.locator('main[class*="splash"]').waitFor({ state: "hidden" })
+  }
   page.on("pageerror", (error) => errors.push(error.message))
   await page.goto("https://orahako.local/")
   await page.getByRole("button", { name: "开始设置" }).click()
@@ -203,6 +206,11 @@ try {
   await page.waitForFunction(() => !document.querySelector('[data-page="debug"] [role="status"]'))
   assert(requests.filter((request) => request === "app/getEnvironmentInfo").length > beforeRefresh)
   await page.goto("https://orahako.local/?route=plugins")
+  await page.locator('input[type="file"]').waitFor({ state: "attached" })
+  await waitForBoot()
+  await page.reload()
+  await page.locator('input[type="file"]').waitFor({ state: "attached" })
+  await waitForBoot()
   await page.locator('input[type="file"]').setInputFiles(
     path.join(root, "harmony/artifacts/harmony-hello-1.0.0.zip")
   )
@@ -213,6 +221,7 @@ try {
   await waitForBoot()
   await page.reload()
   await page.getByText("Harmony 插件已加载", { exact: true }).waitFor()
+  await waitForBoot()
   await page.setViewportSize({ width: 1366, height: 900 })
   await page.screenshot({
     path: path.join(root, "harmony/test-results/plugin-desktop.png"),
@@ -229,6 +238,7 @@ try {
     onboarding: "pass",
     loginScreenAfterReload: "pass",
     localZipExecutionAndReload: "pass",
+    lazyPluginManagerDirectLoadAndReload: "pass",
     errors,
     bridgeCalls: requests,
   }

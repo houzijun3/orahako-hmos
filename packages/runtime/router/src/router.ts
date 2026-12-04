@@ -1,7 +1,7 @@
 import { loadPlatformAppAdapter } from "@orahako/sdk"
-import type { Context } from "@cordisjs/core"
 import {
   createObservableSource,
+  type Context,
   definePlugin,
   formatRouteHref,
   isNativePlatform,

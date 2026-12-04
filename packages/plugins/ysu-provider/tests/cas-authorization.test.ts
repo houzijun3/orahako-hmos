@@ -4,6 +4,7 @@ import {
   CASProtocolError,
   CASSessionChangedError,
   createCAS,
+  IPBlockedError,
   MFAFailedError,
   NotAuthenticatedError,
   type CASProtocol,
@@ -35,6 +36,12 @@ const LOGIN_FORM_HTML = `
       <input type="hidden" name="execution" value="e1s1" />
       <input type="hidden" name="pwdEncryptSalt" value="1234567890123456" />
     </form>
+  </body></html>
+`
+
+const IP_FROZEN_HTML = `
+  <html><body>
+    <div>IP被冻结，请稍后再试！ 可能是由于多次无效登录尝试或其他异常活动导致。</div>
   </body></html>
 `
 
@@ -249,6 +256,32 @@ describe("CAS service authorization boundaries & isAuthenticated verification", 
     await expect(
       cas.acquireServiceTicket("http://seat.ysu.edu.cn/authcenter/doAuth/abcdef")
     ).rejects.toBeInstanceOf(NotAuthenticatedError)
+  })
+
+  it("rejects an IP-frozen ticket page with IPBlockedError instead of NotAuthenticatedError", async () => {
+    const fetchWithJar = vi.fn<JarFetch>()
+    const { ctx } = createTestContext({ fetchWithJar })
+    const cas = createCAS(ctx)
+
+    fetchWithJar.mockResolvedValueOnce(
+      response("https://cer.ysu.edu.cn/authserver/login", 200, IP_FROZEN_HTML)
+    )
+
+    await expect(
+      cas.acquireServiceTicket("http://seat.ysu.edu.cn/authcenter/doAuth/abcdef")
+    ).rejects.toBeInstanceOf(IPBlockedError)
+  })
+
+  it("throws IPBlockedError when the CAS status probe returns an IP-frozen page", async () => {
+    const fetchWithJar = vi.fn<JarFetch>()
+    const { ctx } = createTestContext({ fetchWithJar })
+    const cas = createCAS(ctx)
+
+    fetchWithJar.mockResolvedValueOnce(
+      response("https://cer.ysu.edu.cn/authserver/login", 200, IP_FROZEN_HTML)
+    )
+
+    await expect(cas.isAuthenticated()).rejects.toBeInstanceOf(IPBlockedError)
   })
 
   it("rejects invalid service URLs with CASProtocolError", async () => {

@@ -1,4 +1,3 @@
-import { CalendarDays } from "lucide-react"
 import {
   hasSlice,
   requireSlice,
@@ -20,14 +19,14 @@ import {
   createParameterizedQuerySource,
   refreshActiveQueries,
 } from "@orahako/academic-kit"
-import {
-  createObservableSource,
-  definePlugin,
-  PLUGIN_API_VERSION,
-  type PluginManifest,
-  type RouteLocation,
-} from "@orahako/sdk"
+import { createObservableSource, definePlugin, type RouteLocation } from "@orahako/sdk"
 import { schoolScheduleDictionary, type SchoolScheduleDictionary } from "./dictionary"
+import {
+  SCHOOL_SCHEDULE_ID,
+  SCHOOL_SCHEDULE_INJECT,
+  schoolScheduleManifest,
+  schoolScheduleNavSpec,
+} from "./meta"
 import {
   SchoolSchedulePage,
   type SchoolSchedulePageInject,
@@ -46,7 +45,7 @@ import {
   type SelectedSchoolClass,
 } from "./store"
 
-export const SCHOOL_SCHEDULE_PLUGIN_ID = "orahako.school-schedule"
+export const SCHOOL_SCHEDULE_PLUGIN_ID = SCHOOL_SCHEDULE_ID
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -77,27 +76,6 @@ export type {
   SchoolScheduleTab,
   SelectedClassroom,
   SelectedSchoolClass,
-}
-
-const SCHOOL_SCHEDULE_INJECT = [
-  "ui",
-  "router",
-  "i18n",
-  "storage",
-  "provider",
-  "session",
-  "query",
-] as const
-
-const schoolScheduleManifest: PluginManifest = {
-  id: SCHOOL_SCHEDULE_PLUGIN_ID,
-  name: "全校课表",
-  version: "1.0.0",
-  apiVersion: PLUGIN_API_VERSION,
-  kind: "feature",
-  entry: "index.js",
-  description: "查询行政班与教室的完整周课表",
-  inject: [...SCHOOL_SCHEDULE_INJECT],
 }
 
 export const schoolSchedulePlugin = definePlugin({
@@ -472,16 +450,7 @@ export const schoolSchedulePlugin = definePlugin({
       SchoolSchedulePage
     )
 
-    ui.registerNavigation({
-      id: "school-schedule",
-      title: "全校课表",
-      titleKey: "title",
-      page: "index",
-      icon: CalendarDays,
-      group: "academic",
-      order: 45,
-      capability: "schoolSchedule",
-    })
+    ui.registerNavigation(schoolScheduleNavSpec)
 
     ctx.effect(() => () => {
       disposed = true

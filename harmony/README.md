@@ -1,8 +1,8 @@
 # HarmonyOS 7 移植
 
-基于上游 `v0.15.0-canary.11`（`6dbbcf9c75952b96c9d9c14313edccb9945326fc`）。
-独立包名 `me.uwen.orahako`，HAP 版本 `0.1.2`；可与旧燕大终端并存。
-React/Cordis 页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkTS。
+基于上游 `v0.15.0-canary.12`及后续修复（`ba4fd7a3e8def812895c4b22dd80f7d91f70a0fa`）。
+独立包名 `me.uwen.orahako`，HAP 版本 `0.1.3`；可与旧燕大终端并存。
+React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkTS。
 
 ## 当前范围
 
@@ -49,7 +49,7 @@ React/Cordis 页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 Ark
 可通过 `-BuildDirectory E:/OtherAsciiPath/orahako` 指定位置。
 `stage-app.mjs` 保留编译副本中已有的 DevEco 签名配置。
 
-产物：`harmony/artifacts/orahako-0.15.0-canary.11-harmony-0.1.2-unsigned.hap`。
+产物：`harmony/artifacts/orahako-0.15.0-canary.12-harmony-0.1.3-unsigned.hap`。
 `inspect-hap.mjs` 检查实际 HAP 的包名、ArkTS、Web 资源和桥脚本，输出大小及 SHA-256。
 
 ## 本项目调试签名和安装
@@ -87,7 +87,8 @@ node harmony/examples/create-market.mjs
 
 Harmony CSP 不允许运行时 eval/WASM 编译。外部 ESM 使用纯 JS lexer，配置使用
 `@cfworker/json-schema` draft-07 解释器。默认值支持 properties、tuple items、allOf、
-本地 JSON Pointer `$ref`、then/else；anyOf/oneOf/not/if 中的默认值仅作为注解。
+本地 JSON Pointer `$ref`、then/else；anyOf 的匹配分支与 oneOf 的唯一匹配分支填充默认值。
+not/if 中的默认值仅作为注解。
 带命名 anchor 的默认值引用目前会报错；不要依赖 Ajv 扩展关键字或动态生成代码。
 外部插件与宿主共享 JS 权限，清单与 SHA-256 不是不可信代码的隔离沙箱。
 

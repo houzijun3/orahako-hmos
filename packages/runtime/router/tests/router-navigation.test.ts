@@ -724,7 +724,7 @@ describe("NavigationRuntimeService & pure semantic resolvers", () => {
     ])
   })
 
-  it("reactively increments state and applies/revokes domain NavigationFilters via Cordis scopes", () => {
+  it("reactively increments state and applies/revokes domain NavigationFilters via plugin scopes", () => {
     const runtime = new PluginRuntime()
     runtime.register(uiRegistryPlugin, "builtin")
     runtime.register(navigationRuntimePlugin, "builtin", { fallbackHref: "/?route=login" })

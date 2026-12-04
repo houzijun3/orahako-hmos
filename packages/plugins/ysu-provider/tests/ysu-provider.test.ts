@@ -1068,6 +1068,132 @@ describe("YSU SchoolProvider lifecycle, concurrency, relogin, and session expiry
     expect(state.isAuthenticated).toBe(true)
   })
 
+  it("keeps the session valid when CAS rejects a service-specific ticket but is still authenticated", async () => {
+    const casBase = YSU_CONFIG.cas.cerBaseUrl
+    const authIndex = `${casBase}/authserver/index.do`
+    const authLogin = `${casBase}/authserver/login`
+    const { ctx, state } = createTestContext({
+      initialState: {
+        activeSchoolId: "ysu",
+        username: "20230001",
+        credential: makeStoredCasJson(),
+        isAuthenticated: true,
+      },
+      fetchWithJar: async (_jar, req) => {
+        if (req.url === authIndex) {
+          return textResponse(req.url, "", 302, {
+            location: `${casBase}/personalInfo/index.html`,
+          })
+        }
+        if (req.url.startsWith(authLogin)) {
+          return textResponse(req.url, "", 302, { location: authLogin })
+        }
+        return emptyResponse(req.url)
+      },
+    })
+
+    const provider = createYsuSchoolProvider({
+      session: ctx.session,
+      http: ctx.http,
+      storage: ctx.storage,
+      native: ctx.native,
+      i18n: ctx.i18n,
+      query: ctx.query,
+      mfa: ctx.mfa,
+    })
+    await provider.initialize()
+
+    await expect(
+      provider.slices.cas!.acquireServiceTicket("http://seat.ysu.edu.cn/authcenter/doAuth/abc")
+    ).rejects.toMatchObject({ code: ProviderErrorCode.AUTH_REQUIRED, status: 401 })
+    expect(state.isAuthenticated).toBe(true)
+    expect(state.sessionExpired).toBe(false)
+  })
+
+  it("reports an IP-frozen ticket page as RATE_LIMITED without expiring the session", async () => {
+    const casBase = YSU_CONFIG.cas.cerBaseUrl
+    const authIndex = `${casBase}/authserver/index.do`
+    const authLogin = `${casBase}/authserver/login`
+    const frozenHtml = `
+      <html><body>
+        <div>IP被冻结，请稍后再试！ 可能是由于多次无效登录尝试或其他异常活动导致。</div>
+      </body></html>
+    `
+    const { ctx, state } = createTestContext({
+      initialState: {
+        activeSchoolId: "ysu",
+        username: "20230001",
+        credential: makeStoredCasJson(),
+        isAuthenticated: true,
+      },
+      fetchWithJar: async (_jar, req) => {
+        if (req.url === authIndex) {
+          return textResponse(req.url, "", 302, {
+            location: `${casBase}/personalInfo/index.html`,
+          })
+        }
+        if (req.url.startsWith(authLogin)) {
+          return textResponse(req.url, frozenHtml, 200)
+        }
+        return emptyResponse(req.url)
+      },
+    })
+
+    const provider = createYsuSchoolProvider({
+      session: ctx.session,
+      http: ctx.http,
+      storage: ctx.storage,
+      native: ctx.native,
+      i18n: ctx.i18n,
+      query: ctx.query,
+      mfa: ctx.mfa,
+    })
+    await provider.initialize()
+
+    await expect(
+      provider.slices.cas!.acquireServiceTicket("http://seat.ysu.edu.cn/authcenter/doAuth/abc")
+    ).rejects.toMatchObject({ code: ProviderErrorCode.RATE_LIMITED, status: 429 })
+    expect(state.isAuthenticated).toBe(true)
+    expect(state.sessionExpired).toBe(false)
+  })
+
+  it("expires the session when a rejected service ticket is confirmed by an unauthenticated CAS probe", async () => {
+    const casBase = YSU_CONFIG.cas.cerBaseUrl
+    const authIndex = `${casBase}/authserver/index.do`
+    const authLogin = `${casBase}/authserver/login`
+    const { ctx, state } = createTestContext({
+      initialState: {
+        activeSchoolId: "ysu",
+        username: "20230001",
+        credential: makeStoredCasJson(),
+        isAuthenticated: true,
+      },
+      fetchWithJar: async (_jar, req) => {
+        if (req.url === authIndex || req.url.startsWith(authLogin)) {
+          return textResponse(req.url, "", 302, { location: authLogin })
+        }
+        return emptyResponse(req.url)
+      },
+    })
+
+    const provider = createYsuSchoolProvider({
+      session: ctx.session,
+      http: ctx.http,
+      storage: ctx.storage,
+      native: ctx.native,
+      i18n: ctx.i18n,
+      query: ctx.query,
+      mfa: ctx.mfa,
+    })
+    await provider.initialize()
+
+    await expect(
+      provider.slices.cas!.acquireServiceTicket("http://seat.ysu.edu.cn/authcenter/doAuth/abc")
+    ).rejects.toMatchObject({ code: ProviderErrorCode.AUTH_SESSION_EXPIRED, status: 401 })
+    expect(state.isAuthenticated).toBe(true)
+    expect(state.sessionExpired).toBe(true)
+  })
+
   it("completes relogin() via SMS MFA when CAS redirects to reAuthPage", async () => {
     const mfaShow = vi.fn(async () => ({
       type: "code" as const,

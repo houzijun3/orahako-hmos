@@ -184,7 +184,7 @@ describe("SchoolProvider & AcademicSliceMap helpers", () => {
   })
 })
 
-describe("Cordis academic service & event augmentation", () => {
+describe("Academic service & event augmentation", () => {
   it("merges academic services and events cleanly into definePlugin and Context", async () => {
     const widgetDict = defineDictionary({
       zh: { title: "成绩概览" },

@@ -1,7 +1,6 @@
-import type { Context } from "@cordisjs/core"
 import {
   assertContributionChildrenDeclared,
-  createObservableSource,
+  type Context,
   declareContributionChildren,
   definePlugin,
   isStoreDefinition,
@@ -50,17 +49,22 @@ export class PluginUIRegistry
   implements PluginUIRegistryService, ScopedPluginService<PluginUIService>
 {
   readonly state: ObservableSource<PluginUIServiceSnapshot>
-  private readonly stateSource = createObservableSource<PluginUIServiceSnapshot>(EMPTY_UI_SNAPSHOT)
+  private readonly listeners = new Set<() => void>()
   private readonly pages = new Map<string, PluginPageContribution>()
+  private readonly routes = new Map<string, string>()
   private readonly navigation = new Map<string, PluginNavigationContribution>()
   private readonly themes = new Map<string, PluginThemeContribution>()
   private readonly shells = new Map<string, PluginShellContribution>()
+  private cachedSnapshot: PluginUIServiceSnapshot = EMPTY_UI_SNAPSHOT
+  private snapshotDirty = false
+  private batchDepth = 0
+  private batchDirty = false
   private generation = 0
 
   constructor() {
     this.state = {
-      getSnapshot: this.stateSource.getSnapshot,
-      subscribe: this.stateSource.subscribe,
+      getSnapshot: this.getSnapshot,
+      subscribe: this.subscribe,
     }
   }
 
@@ -117,11 +121,51 @@ export class PluginUIRegistry
   }
 
   getSnapshot = (): PluginUIServiceSnapshot => {
-    return this.stateSource.getSnapshot()
+    if (this.snapshotDirty) {
+      this.snapshotDirty = false
+      this.cachedSnapshot = {
+        pages: Array.from(this.pages.values()),
+        navigation: Array.from(this.navigation.values()).sort(
+          (a, b) =>
+            (a.order ?? 0) - (b.order ?? 0) ||
+            (a.title ?? a.titleKey ?? a.id).localeCompare(b.title ?? b.titleKey ?? b.id) ||
+            a.id.localeCompare(b.id)
+        ),
+        themes: Array.from(this.themes.values()),
+        shells: Array.from(this.shells.values()),
+      }
+    }
+    return this.cachedSnapshot
   }
 
   subscribe = (listener: () => void): (() => void) => {
-    return this.stateSource.subscribe(listener)
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  beginBatch(): () => void {
+    this.batchDepth += 1
+    let ended = false
+    return () => {
+      if (ended) return
+      ended = true
+      this.batchDepth -= 1
+      if (this.batchDepth === 0 && this.batchDirty) {
+        this.batchDirty = false
+        this.notifyListeners()
+      }
+    }
+  }
+
+  batch<T>(fn: () => T): T {
+    const end = this.beginBatch()
+    try {
+      return fn()
+    } finally {
+      end()
+    }
   }
 
   findPage(pluginId: string, pageId: string): PluginPageContribution | undefined {
@@ -132,7 +176,7 @@ export class PluginUIRegistry
     if (id.includes(":")) {
       return this.navigation.get(id)
     }
-    return this.stateSource.getSnapshot().navigation.find((item) => item.id === id)
+    return this.getSnapshot().navigation.find((item) => item.id === id)
   }
 
   private registerPageInternal<
@@ -167,12 +211,8 @@ export class PluginUIRegistry
     if (this.pages.has(key)) {
       throw new Error(`Plugin UI contribution already registered: ${key}`)
     }
-    if (spec.route !== undefined) {
-      for (const page of this.pages.values()) {
-        if (page.route === spec.route) {
-          throw new Error(`Plugin page route already registered: ${spec.route}`)
-        }
-      }
+    if (spec.route !== undefined && this.routes.has(spec.route)) {
+      throw new Error(`Plugin page route already registered: ${spec.route}`)
     }
 
     const registrantSlots = resolvePluginSlots(registrantCtx, manifest)
@@ -213,6 +253,9 @@ export class PluginUIRegistry
     }
 
     this.pages.set(key, registered)
+    if (spec.route !== undefined) {
+      this.routes.set(spec.route, key)
+    }
     this.publish()
 
     let disposed = false
@@ -221,6 +264,9 @@ export class PluginUIRegistry
       disposed = true
       if (this.pages.get(key) === registered) {
         this.pages.delete(key)
+        if (spec.route !== undefined && this.routes.get(spec.route) === key) {
+          this.routes.delete(spec.route)
+        }
         this.publish()
       }
       disposeChildren()
@@ -354,18 +400,19 @@ export class PluginUIRegistry
   }
 
   private publish(): void {
-    const next: PluginUIServiceSnapshot = {
-      pages: Array.from(this.pages.values()),
-      navigation: Array.from(this.navigation.values()).sort(
-        (a, b) =>
-          (a.order ?? 0) - (b.order ?? 0) ||
-          (a.title ?? a.titleKey ?? a.id).localeCompare(b.title ?? b.titleKey ?? b.id) ||
-          a.id.localeCompare(b.id)
-      ),
-      themes: Array.from(this.themes.values()),
-      shells: Array.from(this.shells.values()),
+    this.snapshotDirty = true
+    if (this.batchDepth > 0) {
+      this.batchDirty = true
+      return
     }
-    this.stateSource.set(next)
+    this.notifyListeners()
+  }
+
+  private notifyListeners(): void {
+    if (this.listeners.size === 0) return
+    for (const listener of Array.from(this.listeners)) {
+      listener()
+    }
   }
 }
 

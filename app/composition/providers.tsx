@@ -10,20 +10,22 @@ import { BootSplash } from "./boot-splash"
 /**
  * Wait until the browser has painted at least one frame so `BootSplash`'s
  * static textures are rasterized and its CSS animations are handed off to the
- * GPU compositor thread before heavy module evaluation and bootstrap start.
+ * GPU compositor thread before synchronous bootstrap work runs on main thread.
  */
 function waitForFirstPaint(): Promise<void> {
   if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
     return Promise.resolve()
   }
-  return new Promise<void>((resolve) => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  window.requestAnimationFrame(() => {
     window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        window.setTimeout(resolve, 0)
-      })
+      window.setTimeout(resolve, 0)
     })
   })
+  return promise
 }
+
+const loadPlatformModules = async () => (await import("./platform-modules")).platformModules
 
 export function AppComposition() {
   const [host, setHost] = useState<PluginHost>()
@@ -48,19 +50,17 @@ export function AppComposition() {
 
     async function start() {
       try {
+        // Kick off chunk fetching/decoding immediately in parallel with the
+        // first-paint frame barrier so I/O overlaps with splash rasterization.
+        const coreChunksPromise = Promise.all([import("@orahako/kernel"), import("./source")])
         await waitForFirstPaint()
         if (cancelled) return
         if (process.env.NEXT_PUBLIC_APP_DEPLOYMENT === "harmony") await getHarmonyHost().ready
 
-        const [{ PluginHost }, { defaultCompositionSource }, { platformModules }] =
-          await Promise.all([
-            import("@orahako/kernel"),
-            import("./source"),
-            import("./platform-modules"),
-          ])
+        const [{ PluginHost }, { defaultCompositionSource }] = await coreChunksPromise
         if (cancelled) return
 
-        instance = new PluginHost(defaultCompositionSource, { platformModules })
+        instance = new PluginHost(defaultCompositionSource, { loadPlatformModules })
         boot = instance.bootstrap()
         await boot
         if (!cancelled) setHost(instance)
