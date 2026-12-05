@@ -47,6 +47,7 @@ describe("default composition", () => {
       "native.ota@1",
       "native.webview@1",
       "native.haptics@1",
+      "native.secure-storage@1",
       "notifications.core@1",
       "background.tasks@1",
       "widgets.generic@1",

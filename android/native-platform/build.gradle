@@ -3,14 +3,13 @@
 // Owns the FileProvider and the storage/install/camera/location/calendar permissions.
 
 apply plugin: 'com.android.library'
-apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace = "me.uwen.orahako.nativebridge.capabilities"
     compileSdk = rootProject.ext.compileSdkVersion
 
     defaultConfig {
-        minSdkVersion rootProject.ext.minSdkVersion
+        minSdk rootProject.ext.minSdkVersion
         consumerProguardFiles 'consumer-rules.pro'
     }
 
@@ -29,14 +28,14 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
 
 dependencies {
     implementation project(':native-core')
-    implementation "androidx.core:core:$androidxCoreVersion"
-    implementation "com.google.android.material:material:$materialVersion"
+    implementation "androidx.core:core:${rootProject.ext.androidxCoreVersion}"
+    implementation "com.google.android.material:material:${rootProject.ext.materialVersion}"
     implementation "androidx.work:work-runtime-ktx:2.11.2"
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
     implementation "io.github.dokar3:quickjs-kt:1.0.5"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
 
-    testImplementation "junit:junit:$junitVersion"
+    testImplementation "junit:junit:${rootProject.ext.junitVersion}"
     testImplementation "org.json:json:20250517"
     testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2"
 }

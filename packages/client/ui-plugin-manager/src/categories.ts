@@ -1,13 +1,7 @@
 import type { PluginKind } from "@orahako/sdk"
 
 export type PluginCategory =
-  | "appearance"
-  | "campus"
-  | "toybox"
-  | "academic"
-  | "general"
-  | "provider"
-  | "system"
+  "appearance" | "campus" | "toybox" | "academic" | "general" | "provider" | "system"
 
 export interface PluginCategoryInput {
   readonly kind?: PluginKind

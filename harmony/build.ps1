@@ -8,6 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'toolchain/environment.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $nativeSource = Join-Path $PSScriptRoot 'app'
 if (!(Test-Path -LiteralPath (Join-Path $nativeSource 'build-profile.json5'))) {
@@ -23,7 +24,6 @@ $logRoot = Join-Path $PSScriptRoot 'test-results'
 New-Item -ItemType Directory -Force $logRoot | Out-Null
 $env:DEVECO_SDK_HOME = Join-Path $cliRoot 'sdk'
 $env:DEVECO_NODE_HOME = Join-Path $cliRoot $(if ($DevEcoStudio) { 'tools/node' } else { 'tool/node' })
-$env:HVIGOR_USER_HOME = Join-Path (Split-Path -Qualifier $repoRoot) 'CodexBuild/orahako-hvigor'
 $env:APP_DEPLOYMENT = 'harmony'
 $env:APP_BASE_PATH = ''
 $env:NEXT_TURBOPACK_EXPERIMENTAL_USE_SYSTEM_TLS_CERTS = '1'
@@ -46,10 +46,12 @@ function Invoke-Checked([string]$Executable, [string[]]$Arguments, [string]$Name
 $previousLocation = Get-Location
 try {
   Set-Location -LiteralPath $repoRoot
+  if ((& node --version) -notmatch '^v26\.') { throw 'Use Node 26 from E:/CodexCache/tools for Web builds.' }
+  if ([IO.Path]::GetFullPath($BuildDirectory) -match '^[Cc]:') { throw 'The build directory must not be on C:.' }
   if (!(Test-Path (Join-Path $hvigorRoot 'bin/hvigorw.js'))) { throw 'Supply a HarmonyOS command-line-tools or DevEco Studio directory.' }
   if ($InstallDependencies) {
     Invoke-Checked 'npm.cmd' @('install', '--prefix', 'harmony/.tools/web', '--ignore-scripts', '--no-audit', '--no-fund', 'pnpm@12.26.0') 'pnpm-install'
-    Invoke-Checked 'node' @('harmony/.tools/web/node_modules/pnpm/bin/pnpm.mjs', 'install', '--frozen-lockfile', '--lockfile-dir', 'harmony/toolchain', '--store-dir', '.cache/pnpm-store', '--ignore-scripts') 'web-install'
+    Invoke-Checked 'node' @('harmony/.tools/web/node_modules/pnpm/bin/pnpm.mjs', 'install', '--frozen-lockfile', '--lockfile-dir', 'harmony/toolchain', '--store-dir', $env:npm_config_store_dir, '--ignore-scripts') 'web-install'
   }
   if (!$SkipValidation) {
     Invoke-Checked 'node' @('node_modules/next/dist/bin/next', 'typegen') 'next-typegen'

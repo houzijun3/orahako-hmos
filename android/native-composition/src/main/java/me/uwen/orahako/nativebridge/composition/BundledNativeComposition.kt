@@ -12,6 +12,7 @@ import me.uwen.orahako.nativebridge.NativeComposition
 import me.uwen.orahako.nativebridge.NativeCompositionProvider
 import me.uwen.orahako.nativebridge.capabilities.FilesCapability
 import me.uwen.orahako.nativebridge.capabilities.HapticsCapability
+import me.uwen.orahako.nativebridge.capabilities.SecureStorageCapability
 import me.uwen.orahako.nativebridge.capabilities.WebViewCapability
 import me.uwen.orahako.nativebridge.capabilities.background.BackgroundTasksCapability
 import me.uwen.orahako.nativebridge.capabilities.calendar.CalendarSyncCapability
@@ -39,6 +40,7 @@ object BundledNativeComposition : NativeCapabilityFactories, NativeCompositionPr
         OtaCapability.ID to { host, config -> OtaCapability(host, config) },
         WebViewCapability.ID to { host, config -> WebViewCapability(host, config) },
         HapticsCapability.ID to { host, config -> HapticsCapability(host, config) },
+        SecureStorageCapability.ID to { host, config -> SecureStorageCapability(host, config) },
         GeolocationCapability.ID to { host, config -> GeolocationCapability(host, config) },
         CalendarSyncCapability.ID to { host, config -> CalendarSyncCapability(host, config) },
         BackgroundTasksCapability.ID to { host, config -> BackgroundTasksCapability(host, config) },

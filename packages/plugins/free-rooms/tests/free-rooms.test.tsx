@@ -502,17 +502,15 @@ describe("free-rooms availability & time preset engine", () => {
 describe("BuildingScheduleScanner concurrency, caching & cancellation", () => {
   it("skips unscheduled rooms, persists cache to local storage, and reuses cache on reload", async () => {
     const storage = createMemoryStorage()
-    const fetcher = vi.fn(
-      async (code: string): Promise<Course[]> => [
-        {
-          name: `课程-${code}`,
-          weekDay: 1,
-          startSection: 1,
-          endSection: 2,
-          weekList: [1, 2, 3],
-        },
-      ]
-    )
+    const fetcher = vi.fn(async (code: string): Promise<Course[]> => [
+      {
+        name: `课程-${code}`,
+        weekDay: 1,
+        startSection: 1,
+        endSection: 2,
+        weekList: [1, 2, 3],
+      },
+    ])
 
     const scanner1 = new BuildingScheduleScanner(storage)
     await scanner1.scanBuilding({

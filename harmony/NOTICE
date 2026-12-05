@@ -1,7 +1,7 @@
 Orahako HarmonyOS port (orahako-hmos)
 
 Upstream: https://github.com/Youwenqwq/orahako
-Base: v0.15.0-canary.14, 692e270f95f1a78444cdf1877a806b005811701d
+Base: v0.15.0-canary.16, 258cfbd73e6590a08098e45968506f7c5c9e0bd5
 Port: https://github.com/houzijun3/orahako-hmos
 
 This is a modified version of Orahako, maintained by houzijun3.
@@ -18,6 +18,10 @@ Version 0.1.4 integrates automatic system language and appearance layout fixes,
 removes Capgo, and retains HAP-only updates on HarmonyOS. The fork's release
 workflow retains its existing Android ZIP step; Harmony release assets use
 harmony/prepare-release.mjs instead.
+Version 0.1.5 integrates SDK 0.3.0, Capacitor 9, and dependency/toolchain updates.
+Harmony secure storage retains the existing HUKS format and storage keys.
+Web builds and CI use Node 26; Windows build caches and temporary files use
+explicit non-C drive directories.
 See the Git history and ATTRIBUTION.md for the changes and reused code.
 
 The upstream authors and contributors retain their existing copyrights.

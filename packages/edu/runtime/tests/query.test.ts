@@ -419,9 +419,9 @@ describe("QueryRuntimeService & queryRuntimePlugin", () => {
   it("deduplicates concurrent fetches, tracks upstream listeners only while active, and selectively invalidates", async () => {
     const gate = Promise.withResolvers<Grade[]>()
     const getGrades = vi.fn(() => gate.promise)
-    const getExams = vi.fn(
-      async (): Promise<Exam[]> => [{ name: "OS", startAt: "2026-01-10T09:00:00" }]
-    )
+    const getExams = vi.fn(async (): Promise<Exam[]> => [
+      { name: "OS", startAt: "2026-01-10T09:00:00" },
+    ])
 
     const ysu = makeProvider("ysu", {
       grades: { getGrades },

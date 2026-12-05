@@ -1110,19 +1110,16 @@ describe("@orahako/plugin-ui-auth startup observer, login gate & slot contributi
 
     await act(async () => {
       const onUserChange = getReactProps(usernameInput).onChange as
-        | ((e: { target: { value: string } }) => void)
-        | undefined
+        ((e: { target: { value: string } }) => void) | undefined
       const onPassChange = getReactProps(passwordInput).onChange as
-        | ((e: { target: { value: string } }) => void)
-        | undefined
+        ((e: { target: { value: string } }) => void) | undefined
       onUserChange?.({ target: { value: "20260001" } })
       onPassChange?.({ target: { value: "mfa-pass" } })
     })
 
     await act(async () => {
       const onSubmit = getReactProps(credentialsForm).onSubmit as
-        | ((e: { preventDefault(): void }) => void)
-        | undefined
+        ((e: { preventDefault(): void }) => void) | undefined
       onSubmit?.({ preventDefault() {} })
     })
 
@@ -1146,8 +1143,7 @@ describe("@orahako/plugin-ui-auth startup observer, login gate & slot contributi
     const formAgain = findNodes(dom.container, (n) => n.tagName === "FORM")[0]!
     await act(async () => {
       const onSubmit = getReactProps(formAgain).onSubmit as
-        | ((e: { preventDefault(): void }) => void)
-        | undefined
+        ((e: { preventDefault(): void }) => void) | undefined
       onSubmit?.({ preventDefault() {} })
     })
     nowSpy.mockRestore()
@@ -1177,15 +1173,13 @@ describe("@orahako/plugin-ui-auth startup observer, login gate & slot contributi
 
     await act(async () => {
       const onChange = getReactProps(codeInput).onChange as
-        | ((e: { target: { value: string } }) => void)
-        | undefined
+        ((e: { target: { value: string } }) => void) | undefined
       onChange?.({ target: { value: "654321" } })
     })
 
     await act(async () => {
       const onSubmit = getReactProps(mfaForm).onSubmit as
-        | ((e: { preventDefault(): void }) => void)
-        | undefined
+        ((e: { preventDefault(): void }) => void) | undefined
       onSubmit?.({ preventDefault() {} })
     })
 

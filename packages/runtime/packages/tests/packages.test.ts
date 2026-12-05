@@ -38,16 +38,14 @@ function createMockPackageRuntime(
         entry: "index.js",
       })
     ),
-    applyPluginBundle: vi.fn(
-      async (pluginIds: readonly string[]): Promise<PluginManifest> => ({
-        id: pluginIds[0]!,
-        name: pluginIds[0]!,
-        version: "2.0.0",
-        apiVersion: PLUGIN_API_VERSION,
-        kind: "feature",
-        entry: "index.js",
-      })
-    ),
+    applyPluginBundle: vi.fn(async (pluginIds: readonly string[]): Promise<PluginManifest> => ({
+      id: pluginIds[0]!,
+      name: pluginIds[0]!,
+      version: "2.0.0",
+      apiVersion: PLUGIN_API_VERSION,
+      kind: "feature",
+      entry: "index.js",
+    })),
     assetUrl: vi.fn(
       (pluginId: string, path: string) => `blob:https://orahako.local/${pluginId}/${path}`
     ),

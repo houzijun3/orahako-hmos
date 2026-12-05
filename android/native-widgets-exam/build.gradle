@@ -3,7 +3,6 @@
 // does not depend on this module.
 
 apply plugin: 'com.android.library'
-apply plugin: 'org.jetbrains.kotlin.android'
 
 def deepLinkScheme = (gradle.ext.find('orahakoDeepLinkScheme') ?: 'orahako').toString()
 def deepLinkHosts = gradle.ext.find('orahakoDeepLinkHosts') ?: [:]
@@ -13,8 +12,12 @@ android {
     namespace = "me.uwen.orahako.widget.exam"
     compileSdk = rootProject.ext.compileSdkVersion
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
-        minSdkVersion rootProject.ext.minSdkVersion
+        minSdk rootProject.ext.minSdkVersion
         manifestPlaceholders = [
             orahakoDeepLinkScheme  : deepLinkScheme,
             orahakoDeepLinkHostExam: examHost,
@@ -31,8 +34,8 @@ android {
 dependencies {
     implementation project(':native-core')
     implementation project(':native-widgets')
-    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation "androidx.core:core:${rootProject.ext.androidxCoreVersion}"
 
-    testImplementation "junit:junit:$junitVersion"
+    testImplementation "junit:junit:${rootProject.ext.junitVersion}"
     testImplementation "org.json:json:20250517"
 }

@@ -44,8 +44,7 @@ export interface SemanticNavTarget {
 }
 
 export type NavigationLocationParams =
-  | Readonly<Record<string, string | undefined>>
-  | Pick<URLSearchParams, "get">
+  Readonly<Record<string, string | undefined>> | Pick<URLSearchParams, "get">
 
 export interface PluginNavigationLocation {
   readonly pluginId: string

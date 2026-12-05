@@ -779,8 +779,7 @@ describe("@orahako/plugin-onboarding", () => {
     // Toggle off before continuing -> records false
     await act(async () => {
       const onClick = getReactProps(switchEl).onClick as
-        | ((e: { stopPropagation(): void; isPropagationStopped(): boolean }) => void)
-        | undefined
+        ((e: { stopPropagation(): void; isPropagationStopped(): boolean }) => void) | undefined
       onClick?.({ stopPropagation() {}, isPropagationStopped: () => false })
     })
     expect(switchEl.attributes.get("aria-checked")).toBe("false")

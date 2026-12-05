@@ -228,23 +228,21 @@ describe("@orahako/plugin-student-info", () => {
     const dom = mountMiniDom()
     activeUnmount = dom.unmount
 
-    const getStudentInfoSpy = vi.fn(
-      async (): Promise<StudentInfo> => ({
-        name: "林知夏",
-        namePinyin: "LIN ZHIXIA",
-        studentId: "20250808",
-        gender: "女",
-        nation: "汉族",
-        department: "信息科学与工程学院",
-        major: "软件工程",
-        className: "软工25-1",
-        gradeLevel: "2025",
-        campus: "东校区",
-        studentStatus: "在籍",
-        studyDuration: "4",
-        foreignLanguage: "英语",
-      })
-    )
+    const getStudentInfoSpy = vi.fn(async (): Promise<StudentInfo> => ({
+      name: "林知夏",
+      namePinyin: "LIN ZHIXIA",
+      studentId: "20250808",
+      gender: "女",
+      nation: "汉族",
+      department: "信息科学与工程学院",
+      major: "软件工程",
+      className: "软工25-1",
+      gradeLevel: "2025",
+      campus: "东校区",
+      studentStatus: "在籍",
+      studyDuration: "4",
+      foreignLanguage: "英语",
+    }))
 
     const schoolProvider: SchoolProvider = defineSchoolProvider({
       id: "demo-school",

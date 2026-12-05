@@ -4,6 +4,7 @@
 /harmony/app/**/build/
 /harmony/app/.hvigor/
 /harmony/app/**/oh_modules/
+/harmony/app/.ohpmrc
 /harmony/app/local.properties
 /harmony/app/build-profile.json5
 /harmony/app/oh-package-lock.json5

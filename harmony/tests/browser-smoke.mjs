@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
-import os from "node:os"
 import { fileURLToPath } from "node:url"
 import { chromium } from "../.tools/web/node_modules/playwright/index.mjs"
 
@@ -12,8 +11,9 @@ const nativeSource = fs.readFileSync(
 )
 const csp = nativeSource.match(/headerKey: 'Content-Security-Policy', headerValue: "([^"]+)"/)[1]
 const executablePath =
-  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
-  path.join(os.homedir(), "AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe")
+  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? chromium.executablePath()
+assert(process.env.TEMP && !/^[cC]:/.test(process.env.TEMP), "Use a non-C temporary directory")
+assert(process.env.PLAYWRIGHT_BROWSERS_PATH && !/^[cC]:/.test(executablePath), "Use a non-C Chromium installation")
 const browser = await chromium.launch({ executablePath, headless: true })
 const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 412, height: 915 } })
 const errors = []
@@ -29,7 +29,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
   if (service === "app") {
-    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.4", versionCode: 5 }
+    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.5", versionCode: 6 }
     if (method === "getEnvironmentInfo") return {
       collectedAt: "2026-12-04T12:00:00.000Z",
       sections: [
@@ -71,7 +71,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
     return null
   }
   if (service === "http") {
-    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.5", versionCode: 6, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.5-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.5", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.5/orahako-0.1.5-unsigned.hap" })).toString("base64") }
+    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.6", versionCode: 7, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.6-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.6", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.6/orahako-0.1.6-unsigned.hap" })).toString("base64") }
     return {
       status: 200,
       url: payload.url,

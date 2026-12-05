@@ -3,6 +3,7 @@ import {
   assertPluginPlatform,
   getPlatform,
   isNativePlatform,
+  NativeCompanion,
   platformFetch,
   selectCompatibleRelease,
   validatePluginManifest,
@@ -31,6 +32,30 @@ function reply(status = 200, headers = {}, bodyBase64 = ""): HarmonyHttpReply {
 afterEach(() => vi.unstubAllGlobals())
 
 describe("Harmony platform and native resource fetch", () => {
+  it("routes the SDK capability helper through the Harmony host", async () => {
+    const call = vi.fn(async () => ({ supported: true }))
+    const host: HarmonyHost = {
+      protocolVersion: 1,
+      ready: Promise.resolve(),
+      call: call as HarmonyHost["call"],
+      addListener: async () => ({ remove: async () => {} }),
+    }
+    vi.stubGlobal("__orahakoHarmony", host)
+    await expect(
+      NativeCompanion.invokeCapability("native.haptics@1", "getCapabilities", { probe: true })
+    ).resolves.toEqual({ supported: true })
+    expect(call).toHaveBeenCalledExactlyOnceWith(
+      "native",
+      "invoke",
+      {
+        id: "native.haptics@1",
+        method: "getCapabilities",
+        payload: { probe: true },
+      },
+      undefined
+    )
+  })
+
   it("detects the document-start bridge and keeps packaged assets in ArkWeb", async () => {
     const send = hostWithReplies([])
     const webFetch = vi.fn(async () => new Response("asset"))

@@ -123,8 +123,7 @@ export interface PluginScopedNavigationDefinition extends PluginNavigationBase {
 }
 
 export type PluginNavigationDefinition =
-  | PluginAppNavigationDefinition
-  | PluginScopedNavigationDefinition
+  PluginAppNavigationDefinition | PluginScopedNavigationDefinition
 
 export type PluginNavigationContribution = PluginNavigationDefinition & {
   readonly pluginId: string

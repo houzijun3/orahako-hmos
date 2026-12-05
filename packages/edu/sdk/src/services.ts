@@ -181,8 +181,7 @@ export interface QueryService {
 }
 
 export type PollingFlagMapping =
-  | string
-  | ((enabled: boolean) => boolean | Readonly<Record<string, boolean>>)
+  string | ((enabled: boolean) => boolean | Readonly<Record<string, boolean>>)
 
 export interface AcademicNotificationChannelSpec {
   readonly id: string

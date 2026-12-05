@@ -46,12 +46,7 @@ export const MFA_WECHAT_MAX_FAILURES = 5
 export const MFA_WECHAT_DEFAULT_BACKOFF_MS = 2000
 
 export type WechatPollUiStatus =
-  | "idle"
-  | "initiating"
-  | "waiting"
-  | "scanned"
-  | "confirmed"
-  | "error"
+  "idle" | "initiating" | "waiting" | "scanned" | "confirmed" | "error"
 
 export interface MfaModalWechatAdapter {
   isAvailable(): boolean

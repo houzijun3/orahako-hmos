@@ -256,3 +256,43 @@ harmony-updates 清单提交为 5c3f3aed20a6707550cc0830c965a2fe285e84bc，版�
 核对 5,342,497 字节及 SHA-256 均通过。GitHub 附件直连下载曾超时，使用电脑已配置
 的本地代理后完成下载核对；没有改动应用代理设置或用户网络配置。
 本次发布后未重新验收手机端 HAP 下载/保存；该流程的历史真机结果见 0.1.1。
+## 0.1.5 / versionCode 6 上游同步
+
+2026-12-05，Web 升级至 0.15.0-canary.16。固定同步 692e270 之后的 10 个上游提交，
+截止 258cfbd73e6590a08098e45968506f7c5c9e0bd5，不继续合入之后的 main。
+
+- 同步 SDK 0.3.0、Capacitor 9、Android 构建升级及 Web 依赖更新。
+  NativeCompanionService/invokeCapability 保留鸿蒙桥分发，全部内置消费者同步。
+  Android 改用 native.secure-storage@1；鸿蒙继续通过原有 secure 桥调用 HUKS，
+  加密文件、密钥和会话命名空间不变，不声明尚未实现的能力，也不降级明文存储。
+- Web 使用经官方 SHA-256 核对的 Node 26.14.0，CI 配置同步 Node 26。
+  ArkTS 保持 DevEco 配套 Node/JBR；Android、鸿蒙和 Web 版本仍独立管理。
+- 新增统一 Windows 缓存入口，构建、DevEco 启动及签名脚本先加载环境。
+  本轮 TEMP/TMP、npm、pnpm store、Gradle、Hvigor、OHPM、Playwright、Java
+  及工具链下载均在 E:/CodexCache，原生/网页构建输出仍在 E 盘工作区。
+  记录 17 项有效路径及 Node/Java 临时目录；C 盘缓存根目录在创建文件前被拒绝。
+  Chromium 重新安装到 E 盘，测试不再默认使用 C 盘浏览器。
+- 冻结依赖安装、全量 Vitest **598/598**、桥接/原生契约 **13/13**、应用和
+  packages 类型、48 包架构、只读格式检查通过。ESLint 0 错误，保留插件管理页
+  既有 1 项 useEffect 警告。ESLint 9 暂与上游保持一致，后续随 Next 配置支持升级。
+- Web 静态导出、API 26 ArkTS 编译、HAP 打包与 86 份 Web 资源逐字节检查通过，
+  本地签名经官方 SDK 工具验证。编译/目标 SDK 26.0.1、最低 SDK 6.1.0(23)、
+  鸿蒙桥协议 1 不变；可选系统能力等既有 ArkTS 编译警告仍存在。
+- Chromium 模拟桥验证离线启动、首次引导、登录页重载、HAP 下载/保存、鸣谢、
+  Debug、真实 ZIP 导入/执行/重载及插件管理页直接进入/刷新，均通过。
+  语言自动选择与手动偏好、360/412/1366 宽度浅色/深色布局通过，无页面异常或
+  Android OTA 桥调用；本版截图已检查。模拟原生传输不等于真机下载验收。
+- Android Gradle 9.8.2 已成功下载至 E 盘。首次检查遇到上游生成模块路径与
+  本地 lockfile-dir 安装布局不同；用本地忽略的 init script 映射至实际模块后，
+  配置停在缺少 JDK 21 toolchain，verifyNativeComposition/testDebugUnitTest
+  未执行成功。没有降低编译要求或修改上游 Android 源码绕过此限制。
+- 按用户要求保留手机上的 0.1.4，供发布后手动检查更新、下载和保存 HAP。
+  本轮未覆盖安装、未开启 ArkWeb 调试，也未将 0.1.4 的登录、课表、成绩和冷启动
+  结果当作 0.1.5 的真机验收。新版本安装及业务恢复等待用户手动更新后验证。
+
+最终 unsigned HAP 为 5,358,529 字节，SHA-256：
+`3908d5cbe9dbaa69dee2ac38a658c6913b24c0b4acdaf9563bfc3b5c9243c781`。
+本机 signed HAP 为 5,395,961 字节，SHA-256：
+`95e68d507dd195244076645a2ee73e5ae257e2347560b97e9528a26410da8939`。
+离线鸣谢目录含 422 个生产依赖版本，缺失许可证正文为 0。
+个人签名包、凭据、截图、报告和本机路径配置不公开上传。

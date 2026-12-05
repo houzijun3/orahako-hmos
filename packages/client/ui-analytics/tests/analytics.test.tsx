@@ -743,8 +743,7 @@ describe("@orahako/ui-analytics", () => {
 
       await act(async () => {
         const onClick = findReactProps(switchBtn).onClick as
-          | ((e: { stopPropagation(): void; isPropagationStopped(): boolean }) => void)
-          | undefined
+          ((e: { stopPropagation(): void; isPropagationStopped(): boolean }) => void) | undefined
         onClick?.({ stopPropagation() {}, isPropagationStopped: () => false })
         await Promise.resolve()
       })

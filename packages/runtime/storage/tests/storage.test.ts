@@ -3,30 +3,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const secureMocks = vi.hoisted(() => {
   const store = new Map<string, string>()
-  return {
-    store,
-    getItem: vi.fn(async (key: string) => store.get(key) ?? null),
-    setItem: vi.fn(async (key: string, value: string) => {
-      store.set(key, value)
-    }),
-    removeItem: vi.fn(async (key: string) => {
-      store.delete(key)
-    }),
+  async function invokeCapability<T>(
+    id: string,
+    method: string,
+    payload?: Record<string, unknown>
+  ): Promise<T> {
+    if (id !== "native.secure-storage@1") throw new Error(`Unexpected capability: ${id}`)
+    const key = payload?.key as string
+    const result =
+      method === "getItem"
+        ? { value: store.get(key) ?? null }
+        : method === "setItem"
+          ? (store.set(key, payload?.value as string), {})
+          : (store.delete(key), {})
+    return result as T
   }
+  return { store, invokeCapability: vi.fn(invokeCapability) }
 })
-
-vi.mock("@aparajita/capacitor-secure-storage", () => ({
-  SecureStorage: {
-    getItem: secureMocks.getItem,
-    setItem: secureMocks.setItem,
-    removeItem: secureMocks.removeItem,
-  },
-}))
 
 import { PluginRuntime } from "@orahako/kernel"
 import {
   definePlugin,
   defineStore,
+  NATIVE_SECURE_STORAGE_CAPABILITY,
+  NativeCompanion,
   PLUGIN_API_VERSION,
   type PluginStorageService,
 } from "@orahako/sdk"
@@ -59,9 +59,7 @@ function createMockWebStorage(): WebStorageLike & { readonly data: Map<string, s
 describe("@orahako/runtime-storage", () => {
   beforeEach(() => {
     secureMocks.store.clear()
-    secureMocks.getItem.mockClear()
-    secureMocks.setItem.mockClear()
-    secureMocks.removeItem.mockClear()
+    secureMocks.invokeCapability.mockClear()
   })
 
   afterEach(() => {
@@ -222,24 +220,34 @@ describe("@orahako/runtime-storage", () => {
     expect(await resilient.getItem("k1")).toBeNull()
   })
 
-  it("delegates secure storage to @aparajita/capacitor-secure-storage on Capacitor native platforms", async () => {
+  it("delegates secure storage to native.secure-storage@1 on Capacitor native platforms", async () => {
     const webStorage = createMockWebStorage()
     vi.stubGlobal("localStorage", webStorage)
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)
+    vi.spyOn(NativeCompanion, "invokeCapability").mockImplementation(secureMocks.invokeCapability)
 
     const scoped = createScopedStorage("orahako.session")
     await scoped.secure.setItem("castgc", "TGT-999")
 
-    expect(secureMocks.setItem).toHaveBeenCalledWith(
-      "orahako-plugin:orahako.session:castgc",
-      "TGT-999"
+    expect(secureMocks.invokeCapability).toHaveBeenCalledWith(
+      NATIVE_SECURE_STORAGE_CAPABILITY,
+      "setItem",
+      { key: "orahako-plugin:orahako.session:castgc", value: "TGT-999" }
     )
     expect(webStorage.data.size).toBe(0)
     expect(await scoped.secure.getItem("castgc")).toBe("TGT-999")
-    expect(secureMocks.getItem).toHaveBeenCalledWith("orahako-plugin:orahako.session:castgc")
+    expect(secureMocks.invokeCapability).toHaveBeenCalledWith(
+      NATIVE_SECURE_STORAGE_CAPABILITY,
+      "getItem",
+      { key: "orahako-plugin:orahako.session:castgc" }
+    )
 
     await scoped.secure.removeItem("castgc")
-    expect(secureMocks.removeItem).toHaveBeenCalledWith("orahako-plugin:orahako.session:castgc")
+    expect(secureMocks.invokeCapability).toHaveBeenCalledWith(
+      NATIVE_SECURE_STORAGE_CAPABILITY,
+      "removeItem",
+      { key: "orahako-plugin:orahako.session:castgc" }
+    )
     expect(await scoped.secure.getItem("castgc")).toBeNull()
   })
 

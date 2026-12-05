@@ -48,12 +48,7 @@ export function trackPluginRegistration(
 export type InjectableServiceKey = Extract<keyof OrahakoServiceMap, string>
 
 export type PluginContextLifecycleKeys =
-  | typeof CONTEXT_PIPELINE
-  | "effect"
-  | "on"
-  | "once"
-  | "off"
-  | "emit"
+  typeof CONTEXT_PIPELINE | "effect" | "on" | "once" | "off" | "emit"
 
 export interface PluginServiceSetter {
   set<S extends InjectableServiceKey>(

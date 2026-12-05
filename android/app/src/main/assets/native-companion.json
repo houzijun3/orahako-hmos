@@ -29,6 +29,12 @@
       "config": {}
     },
     {
+      "id": "native.secure-storage@1",
+      "config": {
+        "preferencesName": "orahako_secure_storage"
+      }
+    },
+    {
       "id": "native.geolocation@1",
       "config": {
         "timeoutMillis": 15000,

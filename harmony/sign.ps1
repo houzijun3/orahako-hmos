@@ -6,6 +6,7 @@ param(
   [switch]$Install
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'toolchain/environment.ps1')
 $root = Split-Path $PSScriptRoot -Parent
 $configFile = Join-Path $PSScriptRoot 'signing/local.json'
 if (!(Test-Path -LiteralPath $configFile)) { throw 'Local signing/local.json is missing. Configure your developer certificate and this bundle profile locally; see DEVECO.md.' }

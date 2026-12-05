@@ -8,13 +8,13 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@capacitor/core": "^8.3.4",
+    "@capacitor/core": "^9.1.0",
     "@orahako/sdk": "workspace:*"
   },
   "devDependencies": {
     "@orahako/kernel": "workspace:*",
-    "@types/node": "^25.9.1",
+    "@types/node": "^26.6.11",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   }
 }

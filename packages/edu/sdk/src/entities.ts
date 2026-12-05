@@ -828,19 +828,7 @@ export interface ProviderDiagnostics {
 }
 
 export type GradeLetter =
-  | "A+"
-  | "A"
-  | "A-"
-  | "B+"
-  | "B"
-  | "B-"
-  | "C+"
-  | "C"
-  | "C-"
-  | "D+"
-  | "D"
-  | "F"
-  | "F-"
+  "A+" | "A" | "A-" | "B+" | "B" | "B-" | "C+" | "C" | "C-" | "D+" | "D" | "F" | "F-"
 
 export interface GPAGradeBand {
   readonly min: number

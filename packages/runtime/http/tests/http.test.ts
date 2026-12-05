@@ -486,15 +486,13 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
     // Infinite redirect loop throws after 10 redirects (11 total sends)
     const loopHttp: PluginHttpService = {
       activity: new HttpActivityRecorder(),
-      send: vi.fn(
-        async (req: HttpRequest): Promise<HttpResponse> => ({
-          status: 302,
-          headers: { location: req.url },
-          url: req.url,
-          text: async () => "",
-          arrayBuffer: async () => new ArrayBuffer(0),
-        })
-      ),
+      send: vi.fn(async (req: HttpRequest): Promise<HttpResponse> => ({
+        status: 302,
+        headers: { location: req.url },
+        url: req.url,
+        text: async () => "",
+        arrayBuffer: async () => new ArrayBuffer(0),
+      })),
     }
     await expect(
       fetchWithCookieJar(loopHttp, new SimpleCookieJar(), {

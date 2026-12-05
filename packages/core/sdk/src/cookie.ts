@@ -250,16 +250,14 @@ export class SimpleCookieJar implements CookieJar {
   }
 
   async getAllCookies(): Promise<readonly CookieEntry[]> {
-    return this.cookies.map(
-      (cookie): CookieEntry => ({
-        name: cookie.name,
-        value: cookie.value,
-        domain: cookie.domain,
-        path: cookie.path,
-        secure: cookie.secure,
-        expires: cookie.expires,
-      })
-    )
+    return this.cookies.map((cookie): CookieEntry => ({
+      name: cookie.name,
+      value: cookie.value,
+      domain: cookie.domain,
+      path: cookie.path,
+      secure: cookie.secure,
+      expires: cookie.expires,
+    }))
   }
 
   async removeCookie(domain: string, path: string, key: string): Promise<void> {

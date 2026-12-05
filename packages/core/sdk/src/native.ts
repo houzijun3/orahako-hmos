@@ -28,13 +28,7 @@ export interface PluginNativeService {
 export type NotificationImportance = "none" | "min" | "low" | "default" | "high" | "max"
 export type NotificationVisibility = "public" | "private" | "secret"
 export type NotificationCategory =
-  | "reminder"
-  | "event"
-  | "alarm"
-  | "error"
-  | "message"
-  | "progress"
-  | "status"
+  "reminder" | "event" | "alarm" | "error" | "message" | "progress" | "status"
 
 export interface NativeNotificationChannelSpec {
   readonly id: string
@@ -127,6 +121,7 @@ export interface PluginHapticsService {
 }
 
 export const NATIVE_HAPTICS_CAPABILITY = "native.haptics@1"
+export const NATIVE_SECURE_STORAGE_CAPABILITY = "native.secure-storage@1"
 
 const NOTIFICATIONS_CORE_ID = "notifications.core@1"
 const CALENDAR_SYNC_ID = "calendar.sync@1"
@@ -502,7 +497,15 @@ const capacitorCompanion = registerPlugin<OrahakoNativePlugin>("OrahakoNative", 
   web: () => Promise.resolve(webImplementation),
 })
 
-export const NativeCompanion: OrahakoNativePlugin = {
+export interface NativeCompanionService extends OrahakoNativePlugin {
+  invokeCapability<T = Record<string, unknown>>(
+    id: string,
+    method: string,
+    payload?: Record<string, unknown>
+  ): Promise<T>
+}
+
+export const NativeCompanion: NativeCompanionService = {
   describe: () =>
     getPlatform() === "harmony" ? harmonyCall("native", "describe") : capacitorCompanion.describe(),
   acquire: (options) =>
@@ -521,6 +524,9 @@ export const NativeCompanion: OrahakoNativePlugin = {
     getPlatform() === "harmony"
       ? getHarmonyHost().addListener(eventName, (data) => listener(data as NativeCapabilityEvent))
       : capacitorCompanion.addListener(eventName, listener),
+  invokeCapability<T>(id: string, method: string, payload?: Record<string, unknown>): Promise<T> {
+    return NativeCompanion.invoke<T>({ id, method, payload })
+  },
 }
 
 let cachedDescriptors: NativeCapabilityDescriptor[] = []

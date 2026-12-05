@@ -10,7 +10,7 @@
   "dependencies": {
     "@orahako/sdk": "workspace:*",
     "@orahako/ui-primitives": "workspace:*",
-    "lucide-react": "^1.17.0"
+    "lucide-react": "^1.87.0"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -18,11 +18,11 @@
     "sonner": "^2.0.0"
   },
   "devDependencies": {
-    "@types/node": "^25.9.1",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
     "sonner": "^2.0.7",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   }
 }

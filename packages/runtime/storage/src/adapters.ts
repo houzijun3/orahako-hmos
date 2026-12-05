@@ -1,8 +1,9 @@
-import { SecureStorage } from "@aparajita/capacitor-secure-storage"
 import {
   getPlatform,
   harmonyCall,
   isNativePlatform,
+  NATIVE_SECURE_STORAGE_CAPABILITY,
+  NativeCompanion,
   type PluginKeyValueStorage,
 } from "@orahako/sdk"
 
@@ -80,21 +81,30 @@ export interface SecureStorageAdapterOptions {
 function createCapacitorSecureBackend(): PluginKeyValueStorage {
   return {
     async getItem(key: string): Promise<string | null> {
-      const value = await SecureStorage.getItem(key)
-      return value ?? null
+      const result = await NativeCompanion.invokeCapability<{ value: string | null }>(
+        NATIVE_SECURE_STORAGE_CAPABILITY,
+        "getItem",
+        { key }
+      )
+      return result.value ?? null
     },
     async setItem(key: string, value: string): Promise<void> {
-      await SecureStorage.setItem(key, value)
+      await NativeCompanion.invokeCapability(NATIVE_SECURE_STORAGE_CAPABILITY, "setItem", {
+        key,
+        value,
+      })
     },
     async removeItem(key: string): Promise<void> {
-      await SecureStorage.removeItem(key)
+      await NativeCompanion.invokeCapability(NATIVE_SECURE_STORAGE_CAPABILITY, "removeItem", {
+        key,
+      })
     },
   }
 }
 
 /**
- * Creates a `PluginKeyValueStorage` backed by `@aparajita/capacitor-secure-storage`
- * on Capacitor native platforms and a safe `localStorage` fallback on Web.
+ * Creates a `PluginKeyValueStorage` backed by native secure storage on Capacitor
+ * native platforms and a safe `localStorage` fallback on Web.
  */
 export function createSecureStorageAdapter(
   options: SecureStorageAdapterOptions = {}

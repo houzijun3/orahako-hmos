@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## Windows 构建缓存
+
+构建、依赖下载、工具链和临时文件不得写入 C 盘。默认缓存根为 `E:/CodexCache`。
+独立运行构建或测试命令前，在同一个终端加载 `. ./harmony/toolchain/environment.ps1`；
+build/deveco/sign 入口已自动加载。不能确认子进程路径时停止操作，不回退默认用户缓存。
+
 > **依赖与 API 原则**：为保证代码简洁和项目先进，引入新库前检查最新稳定版，旧依赖及时升级；优先采用平台新 API / 新方法，必须保留兼容手段时及时报告原因并给出建议。
 
 当前项目处于 0.x 开发阶段，请以代码与架构实现的 **“干净、优雅”** 为首要目标，而不是兜底与向前兼容。公共接口均为 pre-stable，修改公共接口时必须同步所有消费者。
@@ -16,7 +22,7 @@
 
 ## 项目概览
 
-酸橙盒（Orahako）使用 Next.js 16（静态导出 `output: "export"`、`distDir: "dist"`、`trailingSlash: true`）与 Capacitor 8 Android WebView，支持 OTA；Web PWA 部署在 EdgeOne Pages（`APP_BASE_PATH=/app`，Capacitor 为空）。默认应用按 `platform → academic → ysu` 组合纯数据 Bundle，不含教务运行时的非教务组合也能启动。
+酸橙盒（Orahako）使用 Next.js 16（静态导出 `output: "export"`、`distDir: "dist"`、`trailingSlash: true`）与 Capacitor 9 Android WebView，支持 OTA；Web PWA 部署在 EdgeOne Pages（`APP_BASE_PATH=/app`，Capacitor 为空）。默认应用按 `platform → academic → ysu` 组合纯数据 Bundle，不含教务运行时的非教务组合也能启动。
 
 - **技术栈**：Next.js 16、React 19、Tailwind CSS v4、shadcn/ui、Zustand、自研插件微内核（`@orahako/sdk` + `@orahako/kernel`）、pnpm workspace。
 - **格式**：Prettier 无分号、双引号、100 列、Tailwind 类排序；格式化改动与功能改动分开提交，提交前必须通过 `pnpm run format:check`。
@@ -73,3 +79,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

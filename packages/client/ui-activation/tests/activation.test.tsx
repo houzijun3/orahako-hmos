@@ -637,15 +637,13 @@ describe("@orahako/ui-activation", () => {
 
       await act(async () => {
         const onChange = findReactProps(inputNode).onChange as
-          | ((e: { target: { value: string } }) => void)
-          | undefined
+          ((e: { target: { value: string } }) => void) | undefined
         onChange?.({ target: { value: "wrong-key" } })
       })
 
       await act(async () => {
         const onSubmit = findReactProps(formNode).onSubmit as
-          | ((e: { preventDefault(): void }) => void)
-          | undefined
+          ((e: { preventDefault(): void }) => void) | undefined
         onSubmit?.({ preventDefault() {} })
       })
       expect(dom.container.textContent).toContain("Invalid key, please check and try again")
@@ -657,8 +655,7 @@ describe("@orahako/ui-activation", () => {
 
       await act(async () => {
         const onSubmit = findReactProps(formNode).onSubmit as
-          | ((e: { preventDefault(): void }) => void)
-          | undefined
+          ((e: { preventDefault(): void }) => void) | undefined
         onSubmit?.({ preventDefault() {} })
       })
       expect(dom.container.textContent).toContain(
@@ -667,14 +664,12 @@ describe("@orahako/ui-activation", () => {
 
       await act(async () => {
         const onChange = findReactProps(inputNode).onChange as
-          | ((e: { target: { value: string } }) => void)
-          | undefined
+          ((e: { target: { value: string } }) => void) | undefined
         onChange?.({ target: { value: "valid-secret" } })
       })
       await act(async () => {
         const onSubmit = findReactProps(formNode).onSubmit as
-          | ((e: { preventDefault(): void }) => void)
-          | undefined
+          ((e: { preventDefault(): void }) => void) | undefined
         onSubmit?.({ preventDefault() {} })
       })
       expect(dom.container.textContent).toContain("Protected App")

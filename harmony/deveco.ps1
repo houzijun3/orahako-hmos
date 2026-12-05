@@ -7,6 +7,7 @@ param(
   [switch]$Resume
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'toolchain/environment.ps1')
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $nativeRoot = Join-Path $PSScriptRoot 'app'
 if ($nativeRoot -cnotmatch '^[\x20-\x7e]+$') { throw 'Use an ASCII repository path for DevEco development.' }
@@ -26,7 +27,6 @@ try {
   $DevEcoStudio = (Resolve-Path -LiteralPath $DevEcoStudio).Path
   $env:DEVECO_SDK_HOME = Join-Path $DevEcoStudio 'sdk'
   $env:DEVECO_NODE_HOME = Join-Path $DevEcoStudio 'tools/node'
-  $env:HVIGOR_USER_HOME = Join-Path (Split-Path -Qualifier $repoRoot) 'CodexBuild/orahako-hvigor'
   $profile = Join-Path $nativeRoot 'build-profile.json5'
   if (!(Test-Path -LiteralPath $profile)) {
     Copy-Item -LiteralPath (Join-Path $nativeRoot 'build-profile.template.json5') -Destination $profile

@@ -21,13 +21,7 @@ export const DEFAULT_PLUGIN_PACKAGE_LIMITS: PluginPackageLimits = {
 }
 
 export type PluginPackageErrorCode =
-  | "archive"
-  | "path"
-  | "duplicate"
-  | "limit"
-  | "manifest"
-  | "missing-file"
-  | "encoding"
+  "archive" | "path" | "duplicate" | "limit" | "manifest" | "missing-file" | "encoding"
 
 export class PluginPackageError extends Error {
   constructor(

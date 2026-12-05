@@ -663,15 +663,13 @@ describe("@orahako/ui-mfa", () => {
 
       await act(async () => {
         const onChange = findReactProps(codeInput).onChange as
-          | ((e: { target: { value: string } }) => void)
-          | undefined
+          ((e: { target: { value: string } }) => void) | undefined
         onChange?.({ target: { value: "987654" } })
       })
 
       await act(async () => {
         const onSubmit = findReactProps(formNode).onSubmit as
-          | ((e: { preventDefault(): void }) => void)
-          | undefined
+          ((e: { preventDefault(): void }) => void) | undefined
         onSubmit?.({ preventDefault() {} })
       })
 

@@ -675,8 +675,7 @@ describe("@orahako/ui-plugin-manager", () => {
               }) => void)
             | undefined
           const onFocus = props.onFocus as
-            | ((event: { target: MiniDomNode; currentTarget: MiniDomNode }) => void)
-            | undefined
+            ((event: { target: MiniDomNode; currentTarget: MiniDomNode }) => void) | undefined
           const onKeyDown = props.onKeyDown as
             | ((event: {
                 key: string
@@ -922,8 +921,7 @@ describe("@orahako/ui-plugin-manager", () => {
             }) => void)
           | undefined
         const onFocus = props.onFocus as
-          | ((event: { target: MiniDomNode; currentTarget: MiniDomNode }) => void)
-          | undefined
+          ((event: { target: MiniDomNode; currentTarget: MiniDomNode }) => void) | undefined
         const onKeyDown = props.onKeyDown as
           | ((event: {
               key: string
@@ -2181,8 +2179,7 @@ describe("@orahako/ui-plugin-manager", () => {
             }) => void)
           | undefined
         const onFocus = props.onFocus as
-          | ((event: { target: MiniDomNode; currentTarget: MiniDomNode }) => void)
-          | undefined
+          ((event: { target: MiniDomNode; currentTarget: MiniDomNode }) => void) | undefined
         const onKeyDown = props.onKeyDown as
           | ((event: {
               key: string
@@ -2277,8 +2274,7 @@ describe("@orahako/ui-plugin-manager", () => {
       expect(searchInput).toBeDefined()
       await act(async () => {
         const onChange = findReactProps(searchInput!).onChange as
-          | ((event: { target: { value: string } }) => void)
-          | undefined
+          ((event: { target: { value: string } }) => void) | undefined
         onChange?.({ target: { value: "alice" } })
       })
       expect(dom.container.textContent).toContain("Mint Theme")
@@ -2286,8 +2282,7 @@ describe("@orahako/ui-plugin-manager", () => {
 
       await act(async () => {
         const onChange = findReactProps(searchInput!).onChange as
-          | ((event: { target: { value: string } }) => void)
-          | undefined
+          ((event: { target: { value: string } }) => void) | undefined
         onChange?.({ target: { value: "does-not-exist" } })
       })
       expect(

@@ -9,7 +9,6 @@
 // failure instead of a silent empty composition.
 
 apply plugin: 'com.android.library'
-apply plugin: 'org.jetbrains.kotlin.android'
 
 def nativeCompanions = gradle.ext.find('orahakoNativeCompanions')
 if (nativeCompanions == null || nativeCompanions.isEmpty()) {
@@ -71,7 +70,7 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
 
     defaultConfig {
-        minSdkVersion rootProject.ext.minSdkVersion
+        minSdk rootProject.ext.minSdkVersion
         buildConfigField "String", "NATIVE_CAPABILITY_COMPOSITION_MODULES",
             "\"${widgetCompositionClasses.join(',')}\""
     }
@@ -90,6 +89,6 @@ dependencies {
     api project(':native-core')
     nativeCompanions.each { implementation project(it) }
 
-    testImplementation "junit:junit:$junitVersion"
+    testImplementation "junit:junit:${rootProject.ext.junitVersion}"
     testImplementation "org.json:json:20250517"
 }
