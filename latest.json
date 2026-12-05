@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "bundleName": "me.uwen.orahako",
-  "versionName": "0.1.4",
-  "versionCode": 5,
-  "sourceCommit": "e4e5e4768add420d296e96c8f88d9fcfb861a3e4",
+  "versionName": "0.1.5",
+  "versionCode": 6,
+  "sourceCommit": "6134051147cf1e8d83e8d53da95c2971363da637",
   "artifact": {
-    "name": "orahako-0.15.0-canary.14-harmony-0.1.4-unsigned.hap",
-    "size": 5342497,
-    "sha256": "c51f796d40d8b87fac4dc08c35c04a07367ed5a369981b40cfe61cfaee21a6f5",
+    "name": "orahako-0.15.0-canary.16-harmony-0.1.5-unsigned.hap",
+    "size": 5358529,
+    "sha256": "3908d5cbe9dbaa69dee2ac38a658c6913b24c0b4acdaf9563bfc3b5c9243c781",
     "unsigned": true
   },
-  "tag": "hmos-v0.1.4",
-  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.4/orahako-0.15.0-canary.14-harmony-0.1.4-unsigned.hap",
-  "body": "## 更新说明\n\n### 新功能\n\n- **语言跟随系统**：设置中的语言新增“自动 / Auto”，默认依据系统语言使用中文或英文；手动语言选择会保留。\n\n### Bug 修复\n\n- **英文外观设置布局**：修复窄屏下外观模式按钮超出卡片的问题。\n\n### 改进\n\n- **同步上游 canary.14**：合入所选 5 个提交，截止 692e270f95f1a78444cdf1877a806b005811701d，Web 升级到 0.15.0-canary.14，Harmony 为 0.1.4 / versionCode 5。\n- **依赖清理**：移除 Capgo 第三方更新插件，同步上游 Android 原生 OTA 和资源优化；鸿蒙继续使用随 HAP 打包的资源，只在手动检查后下载、校验和保存 HAP，不调用 OTA 或安装器。\n\nSDK 新增语言偏好类型 PluginLocalePreference 与对应语言偏好接口；自定义语言服务的实现应同步这些必需接口。鸿蒙桥协议仍为 1，最低 SDK 保持 6.1.0(23)。\n\n公开附件为**未签名 HAP**，需要使用自己的开发者证书签名后安装。提供完整 GPL 对应源码、确切提交标识、更新元数据与 SHA-256 校验文件；个人签名包和设备验收材料不公开上传。\n\n### 验证\n\n- 596 项单元测试、13 项原生桥契约、类型/架构/格式检查与 Web、ArkTS、HAP 构建通过。\n- HarmonyOS 7 真机验证已有账号恢复、课表/成绩查询与下拉刷新、强制结束后冷启动、语言偏好及插件管理页通过；已恢复普通签名包并关闭临时调试。\n- 浏览器验证 360/412/1366 宽度浅色/深色英文布局、离线启动和更新下载/保存流程。\n- 本轮未重新输入账号或测试新的二次认证。Android Gradle 分发下载超时，Android 检查未执行成功。\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.3...hmos-v0.1.4\n"
+  "tag": "hmos-v0.1.5",
+  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.5/orahako-0.15.0-canary.16-harmony-0.1.5-unsigned.hap",
+  "body": "## 更新说明\n\n### 改进\n\n- **同步上游 canary.16**：合入选定的 10 个上游提交，截止 258cfbd73e6590a08098e45968506f7c5c9e0bd5；Harmony 为 0.1.5 / versionCode 6。\n- **安全存储适配**：同步上游原生安全存储重构，鸿蒙继续使用原有 HUKS 加密存储与会话键，不改动已有凭据格式。\n- **依赖与工具链更新**：同步 SDK 0.3.0、Capacitor 9、Next.js 16.5 和相关依赖；Web 与 CI 使用 Node 26，Windows 构建缓存及临时文件统一在 E 盘。\n\nSDK 0.3.0 新增 NativeCompanionService、invokeCapability 与原生安全存储能力常量；鸿蒙桥协议保持 1，最低 SDK 保持 6.1.0(23)。鸿蒙仅在手动检查后下载、校验和保存 HAP，不调用 Android OTA 或安装器。\n\n公开附件为**未签名 HAP**，需要使用自己的开发者证书签名后安装。提供完整 GPL 对应源码、确切提交标识、更新元数据与 SHA-256 校验文件；个人签名包和设备资料不公开上传。\n\n### 验证\n\n598 项单元测试、13 项原生桥契约、类型/架构/格式检查与 Web、ArkTS、HAP 构建通过；浏览器离线启动、语言设置、插件恢复及 HAP 下载/保存回归通过。Android 检查受本机缺少 JDK 21 toolchain 阻碍，未执行成功。按用户要求保留手机 0.1.4，由用户发布后手动测试跨版本更新；本版真机安装及业务恢复尚未验收。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.4...hmos-v0.1.5\n"
 }
