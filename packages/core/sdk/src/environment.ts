@@ -1,10 +1,6 @@
 /** Read-only diagnostic values. Missing and unsupported values never masquerade as zero/false. */
 export type EnvironmentFieldStatus =
-  | "ok"
-  | "not-provided"
-  | "unsupported"
-  | "error"
-  | "not-applicable"
+  "ok" | "not-provided" | "unsupported" | "error" | "not-applicable"
 export interface EnvironmentField {
   readonly key: string
   readonly source: string

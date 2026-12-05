@@ -195,15 +195,13 @@ export async function collectRuntimeDiagnostics(
     }))
   }
   const ids: readonly EnvironmentSectionId[] = ["system", "build", "device", "app", "arkweb", "web"]
-  const sections = ids.map(
-    (id): EnvironmentSection => ({
-      id,
-      fields: [
-        ...(nativeSections.find((section) => section.id === id)?.fields ?? []),
-        ...(id === "app" ? app.fields : id === "web" ? web.fields : []),
-      ],
-    })
-  )
+  const sections = ids.map((id): EnvironmentSection => ({
+    id,
+    fields: [
+      ...(nativeSections.find((section) => section.id === id)?.fields ?? []),
+      ...(id === "app" ? app.fields : id === "web" ? web.fields : []),
+    ],
+  }))
   return {
     platform: options.platform,
     collectedAt: new Date().toISOString(),
