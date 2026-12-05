@@ -9,13 +9,6 @@ const config: CapacitorConfig = {
     CapacitorHttp: {
       enabled: true,
     },
-    CapacitorUpdater: {
-      autoUpdate: false,
-      autoDeleteFailed: true,
-      autoDeletePrevious: true,
-      resetWhenUpdate: true,
-      appReadyTimeout: 15000,
-    },
     SystemBars: {
       initialViewportFitValueHint: "cover",
     },

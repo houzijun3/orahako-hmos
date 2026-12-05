@@ -1,7 +1,7 @@
 Orahako HarmonyOS port (orahako-hmos)
 
 Upstream: https://github.com/Youwenqwq/orahako
-Base: v0.15.0-canary.12 plus subsequent fixes, ba4fd7a3e8def812895c4b22dd80f7d91f70a0fa
+Base: v0.15.0-canary.14, 692e270f95f1a78444cdf1877a806b005811701d
 Port: https://github.com/houzijun3/orahako-hmos
 
 This is a modified version of Orahako, maintained by houzijun3.
@@ -14,6 +14,10 @@ and an offline catalog of production dependency licenses and acknowledgments.
 Version 0.1.2 adds grouped system and runtime diagnostics.
 Version 0.1.3 integrates the lightweight plugin kernel, lazy activation,
 and CAS IP-freeze/session-expiry fixes while retaining the Harmony host.
+Version 0.1.4 integrates automatic system language and appearance layout fixes,
+removes Capgo, and retains HAP-only updates on HarmonyOS. The fork's release
+workflow retains its existing Android ZIP step; Harmony release assets use
+harmony/prepare-release.mjs instead.
 See the Git history and ATTRIBUTION.md for the changes and reused code.
 
 The upstream authors and contributors retain their existing copyrights.

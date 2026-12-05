@@ -58,7 +58,7 @@ OTA 更新清单由 EdgeOne `/api/version`（`STATS_KV` 按 `stable` / `beta` / 
 
 `/api/version` 中的每个通道条目必须同时携带两个 SHA-256（小写十六进制）：
 
-- `webChecksum`：`dist.zip` 的 SHA-256，客户端传给 `CapacitorUpdater.download`。
+- `webChecksum`：`dist.zip` 的 SHA-256，客户端传给 `native.ota@1` 的 `download` 方法校验。
 - `apkChecksum`：签名 APK 的 SHA-256，原生 `native.files.downloadApk` 下载完成后校验，不匹配会删除文件并拒绝安装。
 
 两者由 `release.yml` 在 APK 签名完成后计算，随 `sync-version` 写入通道元数据；Edge Function 对缺失、格式错误或与下载 URL 不成对的校验和直接返回 `400`。不要手工构造 manifest，否则会 fail-closed。

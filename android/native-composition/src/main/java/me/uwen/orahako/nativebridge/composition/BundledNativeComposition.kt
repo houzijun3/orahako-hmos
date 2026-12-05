@@ -17,6 +17,7 @@ import me.uwen.orahako.nativebridge.capabilities.background.BackgroundTasksCapab
 import me.uwen.orahako.nativebridge.capabilities.calendar.CalendarSyncCapability
 import me.uwen.orahako.nativebridge.capabilities.geolocation.GeolocationCapability
 import me.uwen.orahako.nativebridge.capabilities.notifications.NotificationsCoreCapability
+import me.uwen.orahako.nativebridge.capabilities.ota.OtaCapability
 import me.uwen.orahako.notify.ClassRemindersCapability
 import me.uwen.orahako.widget.AndroidWidgetsController
 import me.uwen.orahako.widget.NativeWidgetCompositionModule
@@ -35,6 +36,7 @@ object BundledNativeComposition : NativeCapabilityFactories, NativeCompositionPr
 
     private val baseFactories: Map<String, NativeCapabilityFactory> = linkedMapOf(
         FilesCapability.ID to { host, config -> FilesCapability(host, config) },
+        OtaCapability.ID to { host, config -> OtaCapability(host, config) },
         WebViewCapability.ID to { host, config -> WebViewCapability(host, config) },
         HapticsCapability.ID to { host, config -> HapticsCapability(host, config) },
         GeolocationCapability.ID to { host, config -> GeolocationCapability(host, config) },

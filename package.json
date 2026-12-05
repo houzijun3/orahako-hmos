@@ -1,6 +1,6 @@
 {
   "name": "orahako",
-  "version": "0.15.0-canary.12",
+  "version": "0.15.0-canary.14",
   "type": "module",
   "private": true,
   "scripts": {
@@ -29,7 +29,6 @@
     "@capacitor/device": "^8.0.3",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/geolocation": "^8.2.6",
-    "@capgo/capacitor-updater": "^8.54.2",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",

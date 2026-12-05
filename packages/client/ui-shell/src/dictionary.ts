@@ -103,7 +103,7 @@ export const shellDictionary = defineDictionary({
       themeMode: "Appearance",
       themeLight: "Light",
       themeDark: "Dark",
-      themeSystem: "Follow System",
+      themeSystem: "System",
       shell: "App Shell",
       customTheme: "Color Theme",
       defaultTheme: "Default Theme",

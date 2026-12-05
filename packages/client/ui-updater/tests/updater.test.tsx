@@ -1,15 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const capUpdaterMocks = vi.hoisted(() => ({
-  notifyAppReady: vi.fn(async () => {}),
-  addListener: vi.fn(async () => ({ remove: async () => {} })),
-  download: vi.fn(async () => ({ id: "bundle-1" })),
-  next: vi.fn(async () => {}),
-  reload: vi.fn(async () => {}),
-  reset: vi.fn(async () => {}),
-}))
-
 const capAppMocks = vi.hoisted(() => ({
   getInfo: vi.fn(async () => ({
     build: "100",
@@ -17,10 +8,6 @@ const capAppMocks = vi.hoisted(() => ({
     id: "me.uwen.orahako",
     name: "Orahako",
   })),
-}))
-
-vi.mock("@capgo/capacitor-updater", () => ({
-  CapacitorUpdater: capUpdaterMocks,
 }))
 
 vi.mock("@capacitor/app", () => ({
@@ -75,11 +62,6 @@ const APK_SHA = "b".repeat(64)
 
 describe("@orahako/ui-updater", () => {
   beforeEach(() => {
-    capUpdaterMocks.notifyAppReady.mockClear()
-    capUpdaterMocks.download.mockClear()
-    capUpdaterMocks.next.mockClear()
-    capUpdaterMocks.reload.mockClear()
-    capUpdaterMocks.reset.mockClear()
     capAppMocks.getInfo.mockClear()
   })
 
@@ -100,6 +82,10 @@ describe("@orahako/ui-updater", () => {
     vi.stubGlobal("fetch", fetchMock)
 
     let now = 1_000_000
+    const otaInvoke = vi.fn(async (_id: string, method: string) => {
+      if (method === "download") return { id: "bundle-1", version: "1.2.0" }
+      return {}
+    })
     const service = new ConfiguredUpdateService({
       manifestUrl: "https://orahako.example.test/api/version",
       currentVersion: "1.0.0",
@@ -110,6 +96,21 @@ describe("@orahako/ui-updater", () => {
       mirrorableOrigins: ["https://downloads.example.test"],
       checkCooldownMs: 60_000,
       storage: memoryStorage(),
+      native: {
+        isNative: false,
+        capabilities: {
+          list: () => [
+            {
+              id: "native.ota",
+              version: 1,
+              methods: ["download", "setNext", "reload", "notifyAppReady", "reset", "current"],
+            },
+          ],
+          has: () => true,
+          acquire: async () => async () => {},
+          invoke: otaInvoke as PluginNativeService["capabilities"]["invoke"],
+        },
+      },
       now: () => now,
     })
 
@@ -128,12 +129,12 @@ describe("@orahako/ui-updater", () => {
     })
 
     await service.downloadAndApply(mirrored)
-    expect(capUpdaterMocks.download).toHaveBeenCalledWith({
+    expect(otaInvoke).toHaveBeenCalledWith("native.ota", "download", {
       url: "https://mirror.example.test/https://downloads.example.test/bundle.zip",
       version: "1.2.0",
-      checksum: WEB_SHA,
+      sha256: WEB_SHA,
     })
-    expect(capUpdaterMocks.next).toHaveBeenCalledWith({ id: "bundle-1" })
+    expect(otaInvoke).toHaveBeenCalledWith("native.ota", "setNext", { id: "bundle-1" })
 
     // Non-mirrorable asset origin stays untouched
     fetchMock.mockResolvedValueOnce(
@@ -311,7 +312,7 @@ describe("@orahako/ui-updater", () => {
     })
   })
 
-  it("notifies CapacitorUpdater on native startup, provides updater service, and contributes overlay/settings/about slots", async () => {
+  it("notifies native.ota@1 on native startup, provides updater service, and contributes overlay/settings/about slots", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -325,8 +326,9 @@ describe("@orahako/ui-updater", () => {
       )
     )
 
-    const invokeSpy = vi.fn(async (_id: string, method: string) => {
-      if (method === "downloadApk") return { path: "/cache/app-1.3.0.apk" }
+    const invokeSpy = vi.fn(async (id: string, method: string) => {
+      if (id === "native.files" && method === "downloadApk") return { path: "/cache/app-1.3.0.apk" }
+      if (id === "native.ota" && method === "download") return { id: "bundle-1", version: "1.3.0" }
       return {}
     })
 
@@ -346,6 +348,11 @@ describe("@orahako/ui-updater", () => {
           capabilities: {
             list: () => [
               { id: "native.files", version: 1, methods: ["downloadApk", "installApk"] },
+              {
+                id: "native.ota",
+                version: 1,
+                methods: ["download", "setNext", "reload", "notifyAppReady", "reset", "current"],
+              },
             ],
             has: () => true,
             acquire: async () => async () => {},
@@ -386,10 +393,32 @@ describe("@orahako/ui-updater", () => {
         await runtime.startAndWait(id)
       }
 
-      expect(capUpdaterMocks.notifyAppReady).toHaveBeenCalledOnce()
+      expect(invokeSpy).toHaveBeenCalledWith("native.ota", "notifyAppReady", undefined)
 
       const updater = runtime.context.get("updater") as PluginUpdateService
       expect(updater).toBeDefined()
+      await updater.downloadAndApply({
+        available: true,
+        version: "1.3.0",
+        downloadUrl: "https://downloads.example.test/dist.zip",
+        webChecksum: WEB_SHA,
+        body: "",
+        apkUpdateAvailable: false,
+        apkDownloadUrl: "",
+        apkChecksum: "",
+      })
+      expect(invokeSpy).toHaveBeenCalledWith("native.ota", "download", {
+        url: "https://downloads.example.test/dist.zip",
+        version: "1.3.0",
+        sha256: WEB_SHA,
+      })
+      expect(invokeSpy).toHaveBeenCalledWith("native.ota", "setNext", { id: "bundle-1" })
+
+      await updater.applyAndRestart()
+      expect(invokeSpy).toHaveBeenCalledWith("native.ota", "reload", undefined)
+
+      await updater.resetToBuiltin()
+      expect(invokeSpy).toHaveBeenCalledWith("native.ota", "reset", undefined)
       const apkInfo = await updater.checkForUpdate()
       expect(apkInfo.apkUpdateAvailable).toBe(true)
       expect(apkInfo.version).toBe("1.3.0")

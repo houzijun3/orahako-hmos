@@ -32,6 +32,7 @@ class BundledNativeCompanionConfigTest {
         assertEquals(
             listOf(
                 "native.files@1",
+                "native.ota@1",
                 "native.webview@1",
                 "native.haptics@1",
                 "native.geolocation@1",
@@ -51,28 +52,32 @@ class BundledNativeCompanionConfigTest {
         assertEquals("Orahako", file.config["galleryDirectory"])
         assertEquals("orahako", file.config["fileNamePrefix"])
 
-        val webview = config.entries[1]
+        val ota = config.entries[1]
+        assertEquals("orahako_ota", ota.config["directory"])
+        assertEquals(15000, ota.config["appReadyTimeoutMs"])
+
+        val webview = config.entries[2]
         assertEquals("https://orahako.welain.com/faq", webview.config["faqUrl"])
         assertEquals(111, webview.config["minimumVersion"])
         assertEquals(119, webview.config["fullVersion"])
 
-        val haptics = config.entries[2]
+        val haptics = config.entries[3]
         assertEquals(emptyMap<String, Any?>(), haptics.config)
 
-        val geolocation = config.entries[3]
+        val geolocation = config.entries[4]
         assertEquals(15000, geolocation.config["timeoutMillis"])
         assertEquals(0, geolocation.config["maximumAgeMillis"])
 
-        val notifications = config.entries[4]
+        val notifications = config.entries[5]
         assertEquals(emptyMap<String, Any?>(), notifications.config)
 
-        val backgroundTasks = config.entries[5]
+        val backgroundTasks = config.entries[6]
         assertEquals(15, backgroundTasks.config["minimumIntervalMinutes"])
         assertEquals(60, backgroundTasks.config["defaultIntervalMinutes"])
         assertEquals("orahako_bg_task", backgroundTasks.config["workNamePrefix"])
         assertEquals("orahako_bg_task", backgroundTasks.config["tagPrefix"])
 
-        val reminders = config.entries[6]
+        val reminders = config.entries[7]
         assertEquals(emptyMap<String, Any?>(), reminders.config)
     }
 }

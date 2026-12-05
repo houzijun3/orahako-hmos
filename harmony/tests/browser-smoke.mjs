@@ -15,9 +15,10 @@ const executablePath =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ??
   path.join(os.homedir(), "AppData/Local/ms-playwright/chromium-1234/chrome-win64/chrome.exe")
 const browser = await chromium.launch({ executablePath, headless: true })
-const context = await browser.newContext({ viewport: { width: 412, height: 915 } })
+const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 412, height: 915 } })
 const errors = []
 const requests = []
+const nativeCapabilitiesInvoked = []
 const secure = new Map()
 const capabilities = [
   { id: "native.files", version: 1, methods: ["saveImageToGallery", "exportTextFile"] },
@@ -28,7 +29,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
   if (service === "app") {
-    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.3", versionCode: 4 }
+    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.4", versionCode: 5 }
     if (method === "getEnvironmentInfo") return {
       collectedAt: "2026-12-04T12:00:00.000Z",
       sections: [
@@ -54,6 +55,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
     if (method === "cancelHap") return { cancelled: true }
   }
   if (service === "native") {
+    if (method === "invoke") nativeCapabilitiesInvoked.push(payload.id)
     if (method === "describe") return { capabilities }
     if (method === "acquire")
       return { id: payload.id, version: 1, token: crypto.randomUUID(), dependencies: [] }
@@ -69,7 +71,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
     return null
   }
   if (service === "http") {
-    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.4", versionCode: 5, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.4-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.4", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.4/orahako-0.1.4-unsigned.hap" })).toString("base64") }
+    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.5", versionCode: 6, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.5-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.5", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.5/orahako-0.1.5-unsigned.hap" })).toString("base64") }
     return {
       status: 200,
       url: payload.url,
@@ -158,6 +160,7 @@ try {
   for (const width of [412, 1366]) for (const dark of [false, true]) {
     await page.setViewportSize({ width, height: 915 })
     await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark)
+    await page.waitForTimeout(350)
     await page.screenshot({ path: path.join(root, "harmony/test-results/about-" + width + "-" + dark + ".png"), fullPage: true })
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
@@ -167,6 +170,7 @@ try {
   for (const width of [412, 1366]) for (const dark of [false, true]) {
     await page.setViewportSize({ width, height: 915 })
     await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark)
+    await page.waitForTimeout(350)
     await page.screenshot({ path: path.join(root, "harmony/test-results/oss-" + width + "-" + dark + ".png"), fullPage: false })
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
@@ -198,6 +202,7 @@ try {
   for (const width of [412, 1366]) for (const dark of [false, true]) {
     await page.setViewportSize({ width, height: 915 })
     await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark)
+    await page.waitForTimeout(350)
     await page.screenshot({ path: path.join(root, "harmony/test-results/debug-" + width + "-" + dark + ".png"), fullPage: true })
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
@@ -205,6 +210,47 @@ try {
   await page.getByRole("button", { name: "刷新", exact: true }).click()
   await page.waitForFunction(() => !document.querySelector('[data-page="debug"] [role="status"]'))
   assert(requests.filter((request) => request === "app/getEnvironmentInfo").length > beforeRefresh)
+  await waitForBoot()
+  await page.goto("https://orahako.local/?route=settings")
+  await page.getByText("自动", { exact: true }).waitFor()
+  await waitForBoot()
+  assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN")
+  await page.locator("button").filter({ hasText: /^EN$/ }).click()
+  await page.waitForFunction(() => document.documentElement.lang === "en")
+  for (const width of [360, 412, 1366]) for (const dark of [false, true]) {
+    await page.setViewportSize({ width, height: 915 })
+    await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark)
+    await page.waitForTimeout(350)
+    const row = page.locator("[data-settings-color-mode]")
+    await row.waitFor()
+    assert(await row.evaluate((node) => [...node.querySelectorAll("button")].every(button => {
+      const item = button.getBoundingClientRect()
+      const bounds = node.getBoundingClientRect()
+      return item.left >= bounds.left - 1 && item.right <= bounds.right + 1
+    })))
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await page.screenshot({ path: path.join(root, "harmony/test-results/settings-en-" + width + "-" + dark + ".png") })
+  }
+  await waitForBoot()
+  await page.reload()
+  await page.getByText("Auto", { exact: true }).waitFor()
+  await waitForBoot()
+  assert.equal(await page.locator("html").getAttribute("lang"), "en", "Manual language survives reload on a Chinese system")
+  await page.getByText("Auto", { exact: true }).click()
+  await page.waitForFunction(() => document.documentElement.lang === "zh-CN")
+  const setSystemLanguage = async (language) => page.evaluate((language) => {
+    Object.defineProperty(navigator, "languages", { configurable: true, get: () => [language] })
+    Object.defineProperty(navigator, "language", { configurable: true, get: () => language })
+    window.dispatchEvent(new Event("languagechange"))
+  }, language)
+  await setSystemLanguage("en-US")
+  await page.waitForFunction(() => document.documentElement.lang === "en")
+  await page.locator("button").filter({ hasText: /^中文$/ }).click()
+  await setSystemLanguage("en-US")
+  assert.equal(await page.locator("html").getAttribute("lang"), "zh-CN")
+  await setSystemLanguage("zh-CN")
+  await page.getByText("自动", { exact: true }).click()
+  await waitForBoot()
   await page.goto("https://orahako.local/?route=plugins")
   await page.locator('input[type="file"]').waitFor({ state: "attached" })
   await waitForBoot()
@@ -228,12 +274,16 @@ try {
     fullPage: true,
   })
   assert.deepEqual(errors, [])
+  assert(!nativeCapabilitiesInvoked.includes("native.ota"), "Harmony must never invoke Android OTA")
   const report = {
     runtime: "Chromium with mocked native bridge; not a device test",
     manualHapDownloadAndExport: "pass (mocked native transport)",
     offlineLicenseCatalogSearchAndModal: "pass",
     environmentDiagnosticsSearchStatusesAndRefresh: "pass (mocked native collector)",
     mobileDesktopLightDark: "pass",
+    systemLanguageAndManualPreferencePersistence: "pass",
+    narrowEnglishAppearanceLayout: "pass (360/412/1366 px; light/dark)",
+    androidOtaNotInvoked: "pass",
     offlineStartup: "pass",
     onboarding: "pass",
     loginScreenAfterReload: "pass",

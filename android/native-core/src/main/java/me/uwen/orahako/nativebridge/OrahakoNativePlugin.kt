@@ -196,6 +196,14 @@ class OrahakoNativePlugin : Plugin() {
             bridge.webView.evaluateJavascript(script, null)
         }
 
+        override fun setServerBasePath(path: String?) {
+            if (path.isNullOrBlank()) {
+                bridge.setServerAssetPath("public")
+            } else {
+                bridge.setServerBasePath(path)
+            }
+        }
+
         override fun emit(capabilityId: String, event: String, data: Map<String, Any?>) {
             notifyListeners(
                 CAPABILITY_EVENT,

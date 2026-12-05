@@ -206,9 +206,6 @@ importers:
       '@capacitor/geolocation':
         specifier: ^8.2.6
         version: 8.2.6(@capacitor/core@8.6.3)
-      '@capgo/capacitor-updater':
-        specifier: ^8.54.2
-        version: 8.54.2(@capacitor/core@8.6.3)
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -903,9 +900,6 @@ importers:
       '@capacitor/app':
         specifier: ^8.1.0
         version: 8.1.2(@capacitor/core@8.6.3)
-      '@capgo/capacitor-updater':
-        specifier: ^8.54.2
-        version: 8.54.2(@capacitor/core@8.6.3)
       '@orahako/sdk':
         specifier: workspace:*
         version: link:../../core/sdk
@@ -2856,11 +2850,6 @@ packages:
 
   '@capacitor/synapse@1.0.4':
     resolution: {integrity: sha512-/C1FUo8/OkKuAT4nCIu/34ny9siNHr9qtFezu4kxm6GY1wNFxrCFWjfYx5C1tUhVGz3fxBABegupkpjXvjCHrw==}
-
-  '@capgo/capacitor-updater@8.54.2':
-    resolution: {integrity: sha512-Tuy9xeaJeudIzz3Dp/oenvhjtC2C3+E2OcZy+zW7w5/0RieTedyI7QRX/hxI3uXsb/94G5HT4ueN3pIb9pbtRA==}
-    peerDependencies:
-      '@capacitor/core': ^8.0.0
 
   '@cfworker/json-schema@4.1.8':
     resolution: {integrity: sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q==}
@@ -7856,10 +7845,6 @@ snapshots:
       '@capacitor/core': 8.6.3
 
   '@capacitor/synapse@1.0.4': {}
-
-  '@capgo/capacitor-updater@8.54.2(@capacitor/core@8.6.3)':
-    dependencies:
-      '@capacitor/core': 8.6.3
 
   '@cfworker/json-schema@4.1.8': {}
 

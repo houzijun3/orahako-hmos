@@ -106,11 +106,11 @@ export const AppearanceSettingsSection: SlotComponent<AppearanceSettingsProps> =
 
   return (
     <>
-      <div className="flex items-center gap-3 py-3" data-settings-color-mode="">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3" data-settings-color-mode="">
         <GroupedListIcon>
           <Sun className="size-4" />
         </GroupedListIcon>
-        <span className="flex-1 text-[15px] md:text-sm">{t("appearance.themeMode")}</span>
+        <span className="min-w-0 flex-1 text-[15px] md:text-sm">{t("appearance.themeMode")}</span>
         <ToggleGroup
           type="single"
           value={colorMode}
@@ -121,14 +121,15 @@ export const AppearanceSettingsSection: SlotComponent<AppearanceSettingsProps> =
           }}
           variant="outline"
           size="sm"
+          className="shrink-0"
         >
-          <ToggleGroupItem value="light" className="text-xs">
+          <ToggleGroupItem value="light" className="px-2.5 text-xs">
             {t("appearance.themeLight")}
           </ToggleGroupItem>
-          <ToggleGroupItem value="dark" className="text-xs">
+          <ToggleGroupItem value="dark" className="px-2.5 text-xs">
             {t("appearance.themeDark")}
           </ToggleGroupItem>
-          <ToggleGroupItem value="system" className="text-xs">
+          <ToggleGroupItem value="system" className="px-2.5 text-xs">
             {t("appearance.themeSystem")}
           </ToggleGroupItem>
         </ToggleGroup>

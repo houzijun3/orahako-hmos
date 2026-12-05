@@ -1,8 +1,8 @@
 {
   "upstreamRepository": "https://github.com/Youwenqwq/orahako",
-  "upstreamCommit": "ba4fd7a3e8def812895c4b22dd80f7d91f70a0fa",
-  "upstreamVersion": "0.15.0-canary.12",
-  "harmonyVersion": "0.1.3",
+  "upstreamCommit": "692e270f95f1a78444cdf1877a806b005811701d",
+  "upstreamVersion": "0.15.0-canary.14",
+  "harmonyVersion": "0.1.4",
   "bundleName": "me.uwen.orahako",
   "origin": "https://orahako.local",
   "bridgeVersion": 1,

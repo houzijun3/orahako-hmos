@@ -708,7 +708,7 @@ describe("@orahako/plugin-exams export discipline, widget sync/clear & runtime i
     await dom.render(<ContributionOutlet entry={widgetPinEntries[0]!} slots={slots} i18n={i18n} />)
     const imgNodes = dom.container.findAll((n) => n.tagName === "IMG")
     expect(imgNodes).toHaveLength(1)
-    expect(imgNodes[0]!.getAttribute("src")).toContain("/widgets/exam.png")
+    expect(imgNodes[0]!.getAttribute("src")).toContain("/widgets/exam.webp")
     const pinBtn = dom.container.findAll((n) => n.tagName === "BUTTON")[0]!
     await act(async () => {
       const onClick = getReactProps(pinBtn).onClick

@@ -1,7 +1,7 @@
 # HarmonyOS 7 移植
 
-基于上游 `v0.15.0-canary.12`及后续修复（`ba4fd7a3e8def812895c4b22dd80f7d91f70a0fa`）。
-独立包名 `me.uwen.orahako`，HAP 版本 `0.1.3`；可与旧燕大终端并存。
+基于上游 `v0.15.0-canary.14`（`692e270f95f1a78444cdf1877a806b005811701d`）。
+独立包名 `me.uwen.orahako`，HAP 版本 `0.1.4`；可与旧燕大终端并存。
 React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkTS。
 
 ## 当前范围
@@ -49,7 +49,7 @@ React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkT
 可通过 `-BuildDirectory E:/OtherAsciiPath/orahako` 指定位置。
 `stage-app.mjs` 保留编译副本中已有的 DevEco 签名配置。
 
-产物：`harmony/artifacts/orahako-0.15.0-canary.12-harmony-0.1.3-unsigned.hap`。
+产物：`harmony/artifacts/orahako-0.15.0-canary.14-harmony-0.1.4-unsigned.hap`。
 `inspect-hap.mjs` 检查实际 HAP 的包名、ArkTS、Web 资源和桥脚本，输出大小及 SHA-256。
 
 ## 本项目调试签名和安装

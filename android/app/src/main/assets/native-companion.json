@@ -10,6 +10,13 @@
       }
     },
     {
+      "id": "native.ota@1",
+      "config": {
+        "directory": "orahako_ota",
+        "appReadyTimeoutMs": 15000
+      }
+    },
+    {
       "id": "native.webview@1",
       "config": {
         "faqUrl": "https://orahako.welain.com/faq",

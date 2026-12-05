@@ -1343,7 +1343,7 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
     )
     expect(widgetsHtml).toContain("添加小组件")
     expect(widgetsHtml).toContain("日程页小助手")
-    expect(widgetsHtml).toContain("/widgets/buro.png")
+    expect(widgetsHtml).toContain("/widgets/buro.webp")
     expect(widgetsHtml).not.toContain("data-widget-pin-card")
 
     await act(async () => {
@@ -1354,7 +1354,7 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
     )
     expect(expandedWidgetsHtml).toContain("今日日程")
     expect(expandedWidgetsHtml).toContain("明日日程")
-    expect(expandedWidgetsHtml.match(/src="\/widgets\/schedule\.png"/g)).toHaveLength(2)
+    expect(expandedWidgetsHtml.match(/src="\/widgets\/schedule\.webp"/g)).toHaveLength(2)
     expect(expandedWidgetsHtml).toContain("日程页小助手")
     expect(expandedWidgetsHtml).toContain("手动添加")
 
@@ -1603,7 +1603,7 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
           isNative={true}
           hidden={false}
           position={{ x: 0.85, y: 0.8 }}
-          assistantSrc="/widgets/buro.png"
+          assistantSrc="/widgets/buro.webp"
           widgetsSettingsHref="/?plugin=orahako.settings&page=category&category=widgets"
           t={t}
           onSetHidden={() => {}}
@@ -1633,7 +1633,7 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
       node.hasAttribute("data-widget-assistant-avatar")
     )[0]
     expect(assistantAvatar).toBeDefined()
-    expect(assistantAvatar!.getAttribute("src")).toBe("/widgets/buro.png")
+    expect(assistantAvatar!.getAttribute("src")).toBe("/widgets/buro.webp")
 
     // The detail box carries teacher/classroom/weeks/sections, so the header must not repeat them.
     expect(dom.body.textContent).not.toContain("张老师 · A101")

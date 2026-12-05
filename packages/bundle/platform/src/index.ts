@@ -5,6 +5,7 @@ export const platformBundle = defineBundle({
   defaults: { shell: "orahako.shell:default" },
   nativeCapabilities: [
     "native.files@1",
+    "native.ota@1",
     "native.webview@1",
     "native.haptics@1",
     "notifications.core@1",

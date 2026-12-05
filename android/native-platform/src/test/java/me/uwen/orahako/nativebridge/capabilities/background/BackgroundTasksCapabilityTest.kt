@@ -21,6 +21,7 @@ class BackgroundTasksCapabilityTest {
         override fun requestPermissions(permissions: Array<String>, onResult: (Boolean) -> Unit) = error("unused")
         override fun runOnUiThread(action: () -> Unit) = error("unused")
         override fun evaluateJavascript(script: String) = error("unused")
+        override fun setServerBasePath(path: String?) = error("unused")
         override fun emit(capabilityId: String, event: String, data: Map<String, Any?>) = error("unused")
     }
 

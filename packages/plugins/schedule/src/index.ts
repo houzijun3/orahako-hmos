@@ -348,7 +348,7 @@ export const schedulePlugin = definePlugin({
 
     const resolveWidgetAssetSrc = (fileName: string): string =>
       assets.url(`widgets/${fileName}`) ?? router.href(`/widgets/${fileName}`)
-    const widgetAssistantSrc = resolveWidgetAssetSrc("buro.png")
+    const widgetAssistantSrc = resolveWidgetAssetSrc("buro.webp")
 
     let disposed = false
     const registry = new ScheduleRegistry()
@@ -1135,7 +1135,7 @@ export const schedulePlugin = definePlugin({
             },
             pluginId: SCHEDULE_PLUGIN_ID,
             isNative: () => native.isNative,
-            previewSrc: resolveWidgetAssetSrc("schedule.png"),
+            previewSrc: resolveWidgetAssetSrc("schedule.webp"),
             requestPinWidget: (widgetId) => widgets.requestPin(widgetId),
           }),
         },

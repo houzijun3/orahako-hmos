@@ -298,7 +298,7 @@ export const examsPlugin = definePlugin({
           order: 20,
           dictionary: examsDictionary,
           inject: (): ExamWidgetPinInject => ({
-            previewSrc: resolveWidgetPreviewSrc("exam.png"),
+            previewSrc: resolveWidgetPreviewSrc("exam.webp"),
             requestPin: (widget) => widgets.requestPin(widget),
           }),
         },
@@ -311,7 +311,7 @@ export const examsPlugin = definePlugin({
           order: 20,
           dictionary: examsDictionary,
           inject: (): ExamWidgetPinInject => ({
-            previewSrc: resolveWidgetPreviewSrc("exam-compact.png"),
+            previewSrc: resolveWidgetPreviewSrc("exam-compact.webp"),
             requestPin: (widget) => widgets.requestPin(widget),
           }),
         },

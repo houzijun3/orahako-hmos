@@ -5,6 +5,7 @@ import {
   type ObservableSource,
   type PluginHostPreferenceSnapshot,
   type PluginLocale,
+  type PluginLocalePreference,
   type PluginManifest,
   type PluginSettingsCategory,
 } from "@orahako/sdk"
@@ -108,9 +109,10 @@ export const uiSettingsPlugin = definePlugin({
           hooks: {
             categories: ctx.settings.state,
             preference: ctx.packageRuntime?.preferenceState ?? STATIC_PREFERENCE_SOURCE,
+            localePreference: ctx.i18n.localePreference,
           },
-          setLocale: (locale: PluginLocale) => {
-            ctx.i18n.setLocale(locale)
+          setLocalePreference: (preference: PluginLocalePreference) => {
+            ctx.i18n.setLocalePreference(preference)
           },
           categoryHref: (categoryId: string) =>
             ctx.router.href({ route: "settings-category", params: { category: categoryId } }),

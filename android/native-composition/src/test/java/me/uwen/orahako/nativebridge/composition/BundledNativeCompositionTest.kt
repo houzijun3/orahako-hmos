@@ -32,6 +32,9 @@ class BundledNativeCompositionTest {
         override fun evaluateJavascript(script: String) =
             error("JavaScript is not used while composing")
 
+        override fun setServerBasePath(path: String?) =
+            error("server base path is not changed while composing")
+
         override fun emit(capabilityId: String, event: String, data: Map<String, Any?>) =
             error("events are not emitted while composing")
     }

@@ -33,6 +33,8 @@ class GeolocationCapabilityTest {
 
         override fun evaluateJavascript(script: String) = Unit
 
+        override fun setServerBasePath(path: String?) = Unit
+
         override fun emit(capabilityId: String, event: String, data: Map<String, Any?>) = Unit
     }
 

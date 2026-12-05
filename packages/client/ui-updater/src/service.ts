@@ -1,5 +1,4 @@
 import { App } from "@capacitor/app"
-import { CapacitorUpdater } from "@capgo/capacitor-updater"
 import { clean, compare, gt, prerelease, valid } from "semver"
 import {
   invokeNativeCapability,
@@ -22,7 +21,6 @@ import type {
 
 const DEFAULT_CHECK_COOLDOWN_MS = 30 * 60 * 1000
 const DEFAULT_CHECK_COOLDOWN_KEY = "update-last-check"
-const DEFAULT_OTA_CLEANUP_KEY = "ota-cleanup"
 export const DEFAULT_MIRRORS: readonly UpdateMirror[] = [{ label: "Direct", value: "" }]
 
 export const EMPTY_UPDATE: UpdateInfo = {
@@ -47,7 +45,6 @@ export interface ConfiguredUpdateOptions {
   readonly mirrorableOrigins?: readonly string[]
   readonly checkCooldownMs?: number
   readonly checkCooldownStorageKey?: string
-  readonly otaCleanupStorageKey?: string
   readonly storage?: PluginKeyValueStorage
   readonly native?: Pick<PluginNativeService, "isNative" | "capabilities">
   readonly now?: () => number
@@ -141,7 +138,6 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   private readonly mirrorableOrigins: ReadonlySet<string>
   private readonly checkCooldownMs: number
   private readonly checkCooldownStorageKey: string
-  private readonly otaCleanupStorageKey: string
   private readonly storage: PluginKeyValueStorage | undefined
   private readonly native: Pick<PluginNativeService, "isNative" | "capabilities"> | undefined
   private readonly memory = new Map<string, string>()
@@ -156,7 +152,6 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     mirrorableOrigins = [],
     checkCooldownMs = DEFAULT_CHECK_COOLDOWN_MS,
     checkCooldownStorageKey = DEFAULT_CHECK_COOLDOWN_KEY,
-    otaCleanupStorageKey = DEFAULT_OTA_CLEANUP_KEY,
     storage,
     native,
     now = () => Date.now(),
@@ -170,7 +165,6 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     )
     this.checkCooldownMs = checkCooldownMs
     this.checkCooldownStorageKey = checkCooldownStorageKey
-    this.otaCleanupStorageKey = otaCleanupStorageKey
     this.storage = storage
     this.native = native
     this.now = now
@@ -268,20 +262,34 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     }
   }
 
+  private invokeOta<T = void>(method: string, payload?: Record<string, unknown>): Promise<T> {
+    if (getPlatform() === "harmony") {
+      return Promise.reject(new Error("The application uses packaged HAP resources"))
+    }
+    return this.native
+      ? this.native.capabilities.invoke<T>("native.ota", method, payload)
+      : invokeNativeCapability<T>("native.ota", method, payload)
+  }
+
+  async notifyAppReady(): Promise<void> {
+    await this.invokeOta("notifyAppReady")
+  }
+
   async downloadAndApply(info: UpdateInfo, onProgress?: (percent: number) => void): Promise<void> {
     if (getPlatform() === "harmony") throw new Error("Install a new HAP to update this application")
     if (!info.webChecksum) throw new Error("Release manifest missing web checksum")
-    const listener = await CapacitorUpdater.addListener("download", (state) => {
-      onProgress?.(state.percent)
-    })
+    const listener = await onNativeCapabilityEvent<{ percent: number }>(
+      "native.ota",
+      "downloadProgress",
+      (data) => onProgress?.(data.percent)
+    )
     try {
-      const bundle = await CapacitorUpdater.download({
+      const bundle = await this.invokeOta<{ id: string }>("download", {
         url: info.downloadUrl,
         version: info.version,
-        checksum: info.webChecksum,
+        sha256: info.webChecksum,
       })
-      await CapacitorUpdater.next({ id: bundle.id })
-      await this.write(this.otaCleanupStorageKey, "1")
+      await this.invokeOta("setNext", { id: bundle.id })
     } finally {
       await listener.remove()
     }
@@ -289,12 +297,12 @@ export class ConfiguredUpdateService implements PluginUpdateService {
 
   async applyAndRestart(): Promise<void> {
     if (getPlatform() === "harmony") throw new Error("Install a new HAP to update this application")
-    await CapacitorUpdater.reload()
+    await this.invokeOta("reload")
   }
 
   async resetToBuiltin(): Promise<void> {
     if (getPlatform() === "harmony") throw new Error("The application uses packaged HAP resources")
-    await CapacitorUpdater.reset()
+    await this.invokeOta("reset")
   }
 
   openApkDownload(url: string): void {

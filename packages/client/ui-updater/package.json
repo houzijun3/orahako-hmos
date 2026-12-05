@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@capacitor/app": "^8.1.0",
-    "@capgo/capacitor-updater": "^8.54.2",
     "@orahako/sdk": "workspace:*",
     "@orahako/ui-primitives": "workspace:*",
     "lucide-react": "^1.17.0",

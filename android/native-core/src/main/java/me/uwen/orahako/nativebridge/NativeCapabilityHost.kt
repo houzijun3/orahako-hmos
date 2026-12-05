@@ -28,6 +28,12 @@ interface NativeCapabilityHost {
 
     fun evaluateJavascript(script: String)
 
+    /**
+     * Switches the WebView server root to a local filesystem directory, or back
+     * to the bundled APK assets when [path] is null, and reloads the page.
+     */
+    fun setServerBasePath(path: String?)
+
     /** Emits a capability-scoped event to JavaScript listeners. */
     fun emit(capabilityId: String, event: String, data: Map<String, Any?>)
 }
@@ -53,6 +59,8 @@ class ContextNativeCapabilityHost(override val context: Context) : NativeCapabil
     }
 
     override fun evaluateJavascript(script: String) = Unit
+
+    override fun setServerBasePath(path: String?) = Unit
 
     override fun emit(capabilityId: String, event: String, data: Map<String, Any?>) = Unit
 }

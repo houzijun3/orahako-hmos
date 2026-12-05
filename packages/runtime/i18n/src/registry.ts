@@ -11,6 +11,7 @@ import {
   type PluginI18nService,
   type PluginKeyValueStorage,
   type PluginLocale,
+  type PluginLocalePreference,
   type PluginManifest,
   type PluginTranslations,
   type ScopedPluginService,
@@ -29,6 +30,38 @@ export interface PluginI18nRegistryOptions {
 
 function isPluginLocale(value: unknown): value is PluginLocale {
   return value === "zh" || value === "en"
+}
+
+function isPluginLocalePreference(value: unknown): value is PluginLocalePreference {
+  return value === "system" || isPluginLocale(value)
+}
+
+export function resolveSystemLocale(fallback: PluginLocale = "zh"): PluginLocale {
+  if (typeof window === "undefined") {
+    return fallback
+  }
+  const nav = window.navigator
+  if (!nav) {
+    return fallback
+  }
+  const candidates =
+    Array.isArray(nav.languages) && nav.languages.length > 0
+      ? nav.languages
+      : nav.language
+        ? [nav.language]
+        : []
+  for (const tag of candidates) {
+    const normalized = tag.trim().toLowerCase()
+    if (normalized.startsWith("zh")) return "zh"
+    if (normalized.startsWith("en")) return "en"
+  }
+  return fallback
+}
+
+function syncDocumentLang(locale: PluginLocale): void {
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.lang = locale === "en" ? "en" : "zh-CN"
+  }
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -82,22 +115,38 @@ export class PluginI18nRegistry
   implements PluginI18nRegistryService, ScopedPluginService<PluginI18nService>
 {
   readonly locale: ObservableSource<PluginLocale>
+  readonly localePreference: ObservableSource<PluginLocalePreference>
   private readonly localeSource: ReturnType<typeof createObservableSource<PluginLocale>>
+  private readonly preferenceSource: ReturnType<
+    typeof createObservableSource<PluginLocalePreference>
+  >
+  private readonly fallbackLocale: PluginLocale
   private readonly revisionSource = createObservableSource<number>(0)
   private readonly translations = new Map<string, PluginTranslations[]>()
   private readonly baseTranslations?: PluginTranslations
   private readonly storage?: PluginKeyValueStorage
+  private readonly detachSystemListeners?: () => void
   private mutatedBeforeHydration = false
   private disposed = false
 
   constructor(options: PluginI18nRegistryOptions = {}) {
-    const initialLocale = options.defaultLocale ?? "zh"
+    this.fallbackLocale = options.defaultLocale ?? "zh"
+    const initialPreference: PluginLocalePreference = options.defaultLocale ?? "system"
+    const initialLocale =
+      initialPreference === "system" ? resolveSystemLocale(this.fallbackLocale) : initialPreference
+    this.preferenceSource = createObservableSource<PluginLocalePreference>(initialPreference)
     this.localeSource = createObservableSource<PluginLocale>(initialLocale)
+    this.localePreference = {
+      getSnapshot: this.preferenceSource.getSnapshot,
+      subscribe: this.preferenceSource.subscribe,
+    }
     this.locale = {
       getSnapshot: this.localeSource.getSnapshot,
       subscribe: this.localeSource.subscribe,
     }
     this.baseTranslations = options.baseTranslations
+    syncDocumentLang(initialLocale)
+    this.detachSystemListeners = this.attachSystemListeners()
     if (options.storage) {
       this.storage = options.storage
       this.hydrateFromStorage(options.storage)
@@ -107,6 +156,7 @@ export class PluginI18nRegistry
   [PLUGIN_SERVICE_SCOPE](ctx: Context, manifest: PluginManifest): PluginI18nService {
     return {
       locale: this.locale,
+      localePreference: this.localePreference,
       register: (translations) =>
         trackPluginRegistration(ctx, () => this.registerForPlugin(manifest.id, translations)),
       t: (key, params, targetLocale) =>
@@ -115,9 +165,47 @@ export class PluginI18nRegistry
         createTranslator(dictionary, this.getLocale),
       getLocale: this.getLocale,
       setLocale: this.setLocale,
+      getLocalePreference: this.getLocalePreference,
+      setLocalePreference: this.setLocalePreference,
       translate: this.translate,
       getDictionary: <T extends PluginDictionary>(locale: PluginLocale, base: T) =>
         this.getDictionary(locale, base),
+    }
+  }
+
+  private attachSystemListeners(): (() => void) | undefined {
+    const hasWindowEvents =
+      typeof window !== "undefined" && typeof window.addEventListener === "function"
+    const hasDocumentEvents =
+      typeof document !== "undefined" && typeof document.addEventListener === "function"
+    if (!hasWindowEvents && !hasDocumentEvents) return undefined
+    const syncFromSystem = () => {
+      if (this.disposed || this.preferenceSource.getSnapshot() !== "system") return
+      const resolved = resolveSystemLocale(this.fallbackLocale)
+      if (this.localeSource.getSnapshot() !== resolved) {
+        this.localeSource.set(resolved)
+        syncDocumentLang(resolved)
+        this.bumpRevision()
+      }
+    }
+    const onVisibilityChange = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        syncFromSystem()
+      }
+    }
+    if (hasWindowEvents) {
+      window.addEventListener("languagechange", syncFromSystem)
+    }
+    if (hasDocumentEvents) {
+      document.addEventListener("visibilitychange", onVisibilityChange)
+    }
+    return () => {
+      if (hasWindowEvents && typeof window.removeEventListener === "function") {
+        window.removeEventListener("languagechange", syncFromSystem)
+      }
+      if (hasDocumentEvents && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", onVisibilityChange)
+      }
     }
   }
 
@@ -126,9 +214,19 @@ export class PluginI18nRegistry
     void storage
       .getItem(I18N_PLUGIN_STORAGE_KEY)
       .then((raw) => {
-        if (this.disposed || this.mutatedBeforeHydration || !isPluginLocale(raw)) return
-        if (this.localeSource.getSnapshot() !== raw) {
-          this.localeSource.set(raw)
+        if (this.disposed || this.mutatedBeforeHydration || !isPluginLocalePreference(raw)) return
+        const resolved = raw === "system" ? resolveSystemLocale(this.fallbackLocale) : raw
+        let changed = false
+        if (this.preferenceSource.getSnapshot() !== raw) {
+          this.preferenceSource.set(raw)
+          changed = true
+        }
+        if (this.localeSource.getSnapshot() !== resolved) {
+          this.localeSource.set(resolved)
+          syncDocumentLang(resolved)
+          changed = true
+        }
+        if (changed) {
           this.bumpRevision()
         }
       })
@@ -155,17 +253,39 @@ export class PluginI18nRegistry
     return this.localeSource.getSnapshot()
   }
 
+  getLocalePreference = (): PluginLocalePreference => {
+    return this.preferenceSource.getSnapshot()
+  }
+
   setLocale = (next: PluginLocale): void => {
     if (!isPluginLocale(next)) {
       throw new Error(`Unsupported plugin locale: ${String(next)}`)
+    }
+    this.setLocalePreference(next)
+  }
+
+  setLocalePreference = (next: PluginLocalePreference): void => {
+    if (!isPluginLocalePreference(next)) {
+      throw new Error(`Unsupported plugin locale preference: ${String(next)}`)
     }
     this.mutatedBeforeHydration = true
     if (this.storage) {
       void this.storage.setItem(I18N_PLUGIN_STORAGE_KEY, next).catch(() => {})
     }
-    if (this.localeSource.getSnapshot() === next) return
-    this.localeSource.set(next)
-    this.bumpRevision()
+    const resolved = next === "system" ? resolveSystemLocale(this.fallbackLocale) : next
+    let changed = false
+    if (this.preferenceSource.getSnapshot() !== next) {
+      this.preferenceSource.set(next)
+      changed = true
+    }
+    if (this.localeSource.getSnapshot() !== resolved) {
+      this.localeSource.set(resolved)
+      syncDocumentLang(resolved)
+      changed = true
+    }
+    if (changed) {
+      this.bumpRevision()
+    }
   }
 
   getSnapshot = (): number => {
@@ -227,6 +347,7 @@ export class PluginI18nRegistry
 
   dispose(): void {
     this.disposed = true
+    this.detachSystemListeners?.()
   }
 
   private registerForPlugin(pluginId: string, translations: PluginTranslations): () => void {

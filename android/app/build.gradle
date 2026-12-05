@@ -24,7 +24,7 @@ android {
         applicationId "me.uwen.orahako"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionName "1.7.0-alpha.5"
+        versionName "1.7.0-alpha.6"
         def versionMatcher = versionName =~ /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/
         if (!versionMatcher.matches()) {
             throw new GradleException("Invalid versionName: ${versionName}")
@@ -59,10 +59,14 @@ android {
         versionCode major * 1000000 + minor * 10000 + patch * 100 + stageCode
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "String", "NATIVE_COMPOSITION_PROVIDER", "\"${nativeCompositionProviderClass}\""
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+        resourceConfigurations += ['zh', 'zh-rCN', 'en']
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*pwa-shell.pack:!sw.js'
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*pwa-shell.pack:!sw.js:!icon-192.png:!icon-512.png:!icon-maskable-192.png:!icon-maskable-512.png'
         }
     }
     signingConfigs {
@@ -87,6 +91,7 @@ android {
     }
     packaging {
         jniLibs {
+            // Avoid "Unable to strip" warnings in NDK-less build environments.
             keepDebugSymbols += "**/libquickjs.so"
         }
     }

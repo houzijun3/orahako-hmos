@@ -274,6 +274,7 @@ export function createTestContext(options: TestContextOptions = {}): TestContext
     },
     i18n: {
       locale: localeSource,
+      localePreference: localeSource,
       register: () => () => {},
       t: (key) => key,
       translator: () => (key) => String(key),
@@ -281,6 +282,8 @@ export function createTestContext(options: TestContextOptions = {}): TestContext
       getDictionary: (_locale, base) => base,
       getLocale: () => localeSource.getSnapshot(),
       setLocale: (next) => localeSource.set(next),
+      getLocalePreference: () => localeSource.getSnapshot(),
+      setLocalePreference: (next) => localeSource.set(next === "system" ? "zh" : next),
     },
     query: {
       source<T>(): ObservableSource<QuerySnapshot<T>> {

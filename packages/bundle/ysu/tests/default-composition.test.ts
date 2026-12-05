@@ -9,6 +9,19 @@ const defaultCompositionSource = createDefaultCompositionSource({ deployment: "n
 const { composition, plugins } = defaultCompositionSource
 
 describe("default composition", () => {
+  it("advertises only implemented Harmony capabilities and disables Android OTA configuration", () => {
+    const source = createDefaultCompositionSource({ deployment: "harmony" })
+    expect(source.composition.nativeCapabilities).toEqual([
+      "native.files@1",
+      "native.webview@1",
+      "native.haptics@1",
+    ])
+    expect(source.composition.plugins.find(({ id }) => id === "orahako.updater")?.config).toEqual({
+      currentVersion: source.appVersion,
+      enableServiceWorker: false,
+    })
+  })
+
   it("stacks platform, academic, and school rows with the default deployment config", () => {
     const ids = composition.plugins.map(({ id }) => id)
     expect([...ids].sort()).toEqual(plugins.map(({ manifest }) => manifest.id).sort())
@@ -31,6 +44,7 @@ describe("default composition", () => {
     })
     expect(composition.nativeCapabilities).toEqual([
       "native.files@1",
+      "native.ota@1",
       "native.webview@1",
       "native.haptics@1",
       "notifications.core@1",

@@ -1,6 +1,7 @@
 import type { ObservableSource } from "./observable"
 
 export type PluginLocale = "zh" | "en"
+export type PluginLocalePreference = "system" | PluginLocale
 
 export interface DictionaryMessages {
   readonly [key: string]: string | DictionaryMessages
@@ -153,11 +154,14 @@ export function resolveContributionText(input: ContributionTextInput): string {
 
 export interface PluginI18nService {
   readonly locale: ObservableSource<PluginLocale>
+  readonly localePreference: ObservableSource<PluginLocalePreference>
   register(translations: PluginTranslations): () => void
   t(key: string, params?: Record<string, string | number>, locale?: PluginLocale): string
   translator<D extends DefinedDictionary>(dictionary: D): Translator<D>
   getLocale(): PluginLocale
   setLocale(locale: PluginLocale): void
+  getLocalePreference(): PluginLocalePreference
+  setLocalePreference(preference: PluginLocalePreference): void
   /** Read-only cross-plugin resolution, e.g. overview widget dictionaries. */
   translate(
     pluginId: string,

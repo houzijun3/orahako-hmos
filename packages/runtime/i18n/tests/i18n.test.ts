@@ -256,4 +256,56 @@ describe("@orahako/runtime-i18n", () => {
     expect(registry.getLocale()).toBe("en")
     registry.dispose()
   })
+
+  it("follows system language by default and reacts to languagechange until overridden", () => {
+    const listeners = new Map<string, Set<() => void>>()
+    let systemLanguages: readonly string[] = ["en-US"]
+    const fakeWindow = {
+      navigator: {
+        get languages() {
+          return systemLanguages
+        },
+        get language() {
+          return systemLanguages[0] ?? ""
+        },
+      },
+      addEventListener: (event: string, cb: () => void) => {
+        const set = listeners.get(event) ?? new Set()
+        set.add(cb)
+        listeners.set(event, set)
+      },
+      removeEventListener: (event: string, cb: () => void) => {
+        listeners.get(event)?.delete(cb)
+      },
+    }
+    vi.stubGlobal("window", fakeWindow)
+
+    try {
+      const registry = new PluginI18nRegistry()
+      expect(registry.getLocalePreference()).toBe("system")
+      expect(registry.getLocale()).toBe("en")
+
+      // System switches to Chinese while preference is "system"
+      systemLanguages = ["zh-CN"]
+      for (const cb of listeners.get("languagechange") ?? []) cb()
+      expect(registry.getLocale()).toBe("zh")
+
+      // Explicit override stops automatic system switching
+      registry.setLocalePreference("en")
+      expect(registry.getLocalePreference()).toBe("en")
+      expect(registry.getLocale()).toBe("en")
+      systemLanguages = ["zh-CN"]
+      for (const cb of listeners.get("languagechange") ?? []) cb()
+      expect(registry.getLocale()).toBe("en")
+
+      // Switching back to "system" immediately resolves current system language
+      registry.setLocalePreference("system")
+      expect(registry.getLocale()).toBe("zh")
+
+      registry.dispose()
+      expect(listeners.get("languagechange")?.size ?? 0).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

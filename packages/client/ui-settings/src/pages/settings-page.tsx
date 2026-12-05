@@ -12,6 +12,7 @@ import type {
   ObservableSource,
   PluginHostPreferenceSnapshot,
   PluginLocale,
+  PluginLocalePreference,
   PluginSettingsCategory,
   SlotComponent,
 } from "@orahako/sdk"
@@ -29,8 +30,9 @@ export interface SettingsPageInject {
   readonly hooks: {
     readonly categories: ObservableSource<readonly PluginSettingsCategory[]>
     readonly preference: ObservableSource<PluginHostPreferenceSnapshot>
+    readonly localePreference: ObservableSource<PluginLocalePreference>
   }
-  readonly setLocale: (locale: PluginLocale) => void
+  readonly setLocalePreference: (preference: PluginLocalePreference) => void
   readonly categoryHref: (categoryId: string) => string
   readonly navigateToCategory: (categoryId: string) => void
   readonly aboutHref: string
@@ -56,6 +58,7 @@ export const SettingsPage: SlotComponent<SettingsPageProps> = (props) => {
   const { t, locale, renderSlot } = props
   const categories = props.useCategories()
   const preference = props.usePreference()
+  const localePreference = props.useLocalePreference()
   const startupPage = preference.startupPage ?? props.getStartupPage() ?? ""
 
   const startupOptionsNode = renderSlot("settings.startupOptions")
@@ -70,11 +73,11 @@ export const SettingsPage: SlotComponent<SettingsPageProps> = (props) => {
       <SettingsSection title={t("sectionPreferences")}>
         <GroupedList inset="edge" contentClassName="px-4 py-1">
           {startupOptionsNode !== null && (
-            <div className="flex items-center gap-3 py-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
               <GroupedListIcon>
                 <LayoutDashboard className="size-4" />
               </GroupedListIcon>
-              <span className="flex-1 text-[15px] md:text-sm">{t("startupPage")}</span>
+              <span className="min-w-0 flex-1 text-[15px] md:text-sm">{t("startupPage")}</span>
               <ToggleGroup
                 type="single"
                 value={startupPage}
@@ -84,6 +87,7 @@ export const SettingsPage: SlotComponent<SettingsPageProps> = (props) => {
                 }}
                 variant="outline"
                 size="sm"
+                className="shrink-0"
               >
                 {startupOptionsNode}
               </ToggleGroup>
@@ -92,27 +96,31 @@ export const SettingsPage: SlotComponent<SettingsPageProps> = (props) => {
 
           {appearanceNode}
 
-          <div className="flex items-center gap-3 py-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
             <GroupedListIcon>
               <Globe className="size-4" />
             </GroupedListIcon>
-            <span className="flex-1 text-[15px] md:text-sm">{t("language")}</span>
+            <span className="min-w-0 flex-1 text-[15px] md:text-sm">{t("language")}</span>
             <ToggleGroup
               type="single"
-              value={locale}
+              value={localePreference}
               onValueChange={(value) => {
-                if (value === "zh" || value === "en") {
-                  props.setLocale(value)
+                if (value === "zh" || value === "en" || value === "system") {
+                  props.setLocalePreference(value)
                 }
               }}
               variant="outline"
               size="sm"
+              className="shrink-0"
             >
-              <ToggleGroupItem value="zh" className="text-xs">
+              <ToggleGroupItem value="zh" className="px-2.5 text-xs">
                 {t("languageZh")}
               </ToggleGroupItem>
-              <ToggleGroupItem value="en" className="text-xs">
+              <ToggleGroupItem value="en" className="px-2.5 text-xs">
                 {t("languageEn")}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="system" className="px-2.5 text-xs">
+                {t("languageSystem")}
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
