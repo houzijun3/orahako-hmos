@@ -1,15 +1,15 @@
 [CmdletBinding()]
-param([string]$CacheRoot = $(if ($env:ORAHAKO_CACHE_ROOT) { $env:ORAHAKO_CACHE_ROOT } else { 'E:/CodexCache' }))
+param([string]$CacheRoot = $env:ORAHAKO_CACHE_ROOT)
 
+# Cache overrides are opt-in. Codex sets its own process environment before
+# invoking this script; other developers retain the standard tool defaults.
+if (!$CacheRoot) { return }
 $ErrorActionPreference = 'Stop'
+if ($CacheRoot -notmatch '^(?:[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)') {
+  throw 'Supply an absolute build cache directory.'
+}
 $cachePath = [IO.Path]::GetFullPath($CacheRoot)
-if ($cachePath -notmatch '^[A-Za-z]:[\\/]' -or $cachePath -match '^[Cc]:') {
-  throw 'Build caches must use an absolute non-C drive path.'
-}
 $repoPath = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-if ([IO.Path]::GetFullPath($repoPath) -match '^[Cc]:') {
-  throw 'Use a non-C drive workspace for build outputs.'
-}
 $directories = @('tmp', 'npm', 'npm-global', 'pnpm', 'pnpm-store', 'corepack', 'xdg-cache', 'xdg-data', 'gradle', 'hvigor', 'ohpm', 'playwright', 'java-home', 'android-user', 'android-emulators', 'android-avd', 'tools', 'deveco')
 New-Item -ItemType Directory -Force -Path $cachePath | Out-Null
 foreach ($directory in @($cachePath) + @($directories | ForEach-Object { Join-Path $cachePath $_ })) {

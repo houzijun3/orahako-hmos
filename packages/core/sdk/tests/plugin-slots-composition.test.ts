@@ -521,17 +521,19 @@ describe("router, deep-link, crypto & widget helpers", () => {
   })
 
   it("invokes generic widget capabilities through createWidgetService", async () => {
-    const invoke = vi.fn(async (_id: string, method: string) => {
-      if (method === "list") {
-        return {
-          widgets: [
-            { id: "schedule", provider: "ScheduleWidget", capability: "widgets.schedule@1" },
-          ],
+    const invoke = vi.fn(
+      async (_id: string, method: string, _payload?: Record<string, unknown>) => {
+        if (method === "list") {
+          return {
+            widgets: [
+              { id: "schedule", provider: "ScheduleWidget", capability: "widgets.schedule@1" },
+            ],
+          }
         }
+        if (method === "pin") return { added: true }
+        return {}
       }
-      if (method === "pin") return { added: true }
-      return {}
-    })
+    )
     const service = createWidgetService({
       capabilities: {
         list: () => [
@@ -545,7 +547,14 @@ describe("router, deep-link, crypto & widget helpers", () => {
     const widgets = await service.list()
     expect(widgets).toHaveLength(1)
     expect(await service.requestPin("schedule")).toBe(true)
+    await service.update("schedule", { courses: [] }, { compact: false }, "schedule")
+    expect(invoke).toHaveBeenLastCalledWith(WIDGETS_GENERIC_CAPABILITY, "update", {
+      widget: "schedule",
+      snapshot: { courses: [] },
+      settings: { compact: false },
+      snapshotGroup: "schedule",
+    })
     await service.clear("schedule")
-    expect(invoke).toHaveBeenCalledTimes(3)
+    expect(invoke).toHaveBeenCalledTimes(4)
   })
 })

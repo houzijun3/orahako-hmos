@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react"
-import { Bell, Play, Power, RefreshCw, Shield, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Bell, Copy, Play, Power, RefreshCw, RotateCw, Send, Shield, Trash2 } from "lucide-react"
 import type { AcademicNotificationChannel, ProviderRuntimeSnapshot } from "@orahako/academic-sdk"
 import type { DerivedComponentProps, ObservableSource, SlotComponent } from "@orahako/sdk"
 import {
@@ -11,7 +11,11 @@ import {
   CardTitle,
   ScrollArea,
 } from "@orahako/ui-primitives"
-import { evaluateNotificationChannels } from "./controller"
+import {
+  evaluateNotificationChannels,
+  type NativePollingInspection,
+  type PollingSyncDiagnostic,
+} from "./controller"
 import type { NotificationSettingsStoreInstance, NotificationsDictionary } from "./store"
 
 export interface NotificationDebugInject {
@@ -22,10 +26,17 @@ export interface NotificationDebugInject {
   readonly isNative: () => boolean
   readonly checkPermission: () => Promise<boolean>
   readonly requestPermission: () => Promise<boolean>
+  readonly checkBatteryOptimization: () => Promise<boolean | null>
+  readonly checkExactAlarmPermission: () => Promise<boolean | null>
+  readonly hasAuthToken: () => Promise<boolean>
+  readonly getSyncDiagnostic: () => PollingSyncDiagnostic
   readonly startPolling: () => Promise<void>
   readonly stopPolling: () => Promise<void>
   readonly checkNow: () => Promise<void>
-  readonly inspectPolling: () => Promise<Record<string, unknown> | null>
+  readonly forceResync: () => Promise<void>
+  readonly sendTestNotification: () => Promise<void>
+  readonly inspectPolling: () => Promise<NativePollingInspection | null>
+  readonly inspectSystemChannels: () => Promise<readonly Record<string, unknown>[] | null>
 }
 
 export type NotificationDebugPanelProps = DerivedComponentProps<
@@ -36,7 +47,7 @@ export type NotificationDebugPanelProps = DerivedComponentProps<
   NotificationDebugInject
 >
 
-function renderStatusBadge(value: boolean | null) {
+function renderStatusBadge(value: boolean | null | undefined) {
   if (value === true) {
     return (
       <Badge variant="default" className="text-[10px]">
@@ -69,8 +80,16 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
   const disabledChannels = useStore((s) => s.disabledChannels)
 
   const [permissionGranted, setPermissionGranted] = useState<boolean | null>(null)
-  const [inspectState, setInspectState] = useState<Record<string, unknown> | null>(null)
+  const [batteryIgnored, setBatteryIgnored] = useState<boolean | null>(null)
+  const [exactAlarmGranted, setExactAlarmGranted] = useState<boolean | null>(null)
+  const [authTokenPresent, setAuthTokenPresent] = useState<boolean | null>(null)
+  const [syncDiag, setSyncDiag] = useState<PollingSyncDiagnostic | null>(null)
+  const [inspectState, setInspectState] = useState<NativePollingInspection | null>(null)
+  const [systemChannels, setSystemChannels] = useState<readonly Record<string, unknown>[] | null>(
+    null
+  )
   const [logs, setLogs] = useState<string[]>([])
+  const followUpTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
 
   const plan = evaluateNotificationChannels(channels, providerSnap.provider, disabledChannels)
   const activeChannelIds = plan.channels
@@ -80,19 +99,56 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
     .map(([key, val]) => `${key}=${String(val)}`)
     .join(", ")
 
-  const appendLog = (message: string) => {
+  const appendLog = useCallback((message: string) => {
     setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] ${message}`])
-  }
+  }, [])
 
-  const { isNative, inspectPolling } = props
-  useEffect(() => {
+  const {
+    isNative,
+    checkPermission,
+    checkBatteryOptimization,
+    checkExactAlarmPermission,
+    hasAuthToken,
+    getSyncDiagnostic,
+    inspectPolling,
+    inspectSystemChannels,
+  } = props
+
+  const refreshAllDiagnostics = useCallback(async () => {
+    setSyncDiag(getSyncDiagnostic())
+    const tokenOk = await hasAuthToken().catch(() => false)
+    setAuthTokenPresent(tokenOk)
     if (!isNative()) return
-    void inspectPolling()
-      .then((state) => {
-        setInspectState(state)
-      })
-      .catch(() => {})
-  }, [isNative, inspectPolling])
+    const [perm, battery, alarm, inspect, sysChannels] = await Promise.all([
+      checkPermission().catch(() => null),
+      checkBatteryOptimization().catch(() => null),
+      checkExactAlarmPermission().catch(() => null),
+      inspectPolling().catch(() => null),
+      inspectSystemChannels().catch(() => null),
+    ])
+    setPermissionGranted(perm)
+    setBatteryIgnored(battery)
+    setExactAlarmGranted(alarm)
+    setInspectState(inspect)
+    setSystemChannels(sysChannels)
+  }, [
+    checkBatteryOptimization,
+    checkExactAlarmPermission,
+    checkPermission,
+    getSyncDiagnostic,
+    hasAuthToken,
+    inspectPolling,
+    inspectSystemChannels,
+    isNative,
+  ])
+
+  useEffect(() => {
+    void refreshAllDiagnostics()
+    return () => {
+      for (const timer of followUpTimersRef.current) clearTimeout(timer)
+      followUpTimersRef.current = []
+    }
+  }, [refreshAllDiagnostics])
 
   async function runNativeAction(name: string, fn: () => Promise<void>) {
     if (!props.isNative()) {
@@ -107,12 +163,65 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
     }
   }
 
+  function scheduleFollowUpInspect() {
+    for (const timer of followUpTimersRef.current) clearTimeout(timer)
+    followUpTimersRef.current = [2_000, 5_000].map((delay) =>
+      setTimeout(() => {
+        void inspectPolling()
+          .then((state) => {
+            setInspectState(state)
+            setSyncDiag(getSyncDiagnostic())
+          })
+          .catch(() => {})
+      }, delay)
+    )
+  }
+
+  async function copyDiagnostics() {
+    const payload = {
+      enabled,
+      checkInterval,
+      notifyNetworkError,
+      activeChannelIds,
+      flags: plan.flags,
+      permissionGranted,
+      batteryIgnored,
+      exactAlarmGranted,
+      authTokenPresent,
+      syncDiag,
+      inspectState,
+      systemChannels,
+    }
+    try {
+      await navigator.clipboard?.writeText(JSON.stringify(payload, null, 2))
+      appendLog(t("debug.copied"))
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      appendLog(`copy: ${msg}`)
+    }
+  }
+
+  const syncSummary = syncDiag
+    ? `${syncDiag.status}: ${syncDiag.reason}${syncDiag.error ? ` (${syncDiag.error})` : ""}`
+    : t("debug.none")
+
   return (
     <Card data-notification-debug="">
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-sm">
-          <Bell className="size-4" />
-          {t("debug.title")}
+        <CardTitle className="flex items-center justify-between gap-2 text-sm">
+          <span className="flex items-center gap-2">
+            <Bell className="size-4" />
+            {t("debug.title")}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={() => void copyDiagnostics()}
+          >
+            <Copy className="mr-1 size-3" />
+            {t("debug.copyDiagnostics")}
+          </Button>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2 text-sm">
@@ -134,6 +243,26 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
           <span className="text-muted-foreground">{t("debug.permission")}</span>
           {renderStatusBadge(permissionGranted)}
         </div>
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">{t("debug.batteryIgnored")}</span>
+          {renderStatusBadge(batteryIgnored)}
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">{t("debug.exactAlarm")}</span>
+          {renderStatusBadge(exactAlarmGranted)}
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">{t("debug.authToken")}</span>
+          {renderStatusBadge(authTokenPresent)}
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">{t("debug.taskRegistered")}</span>
+          {renderStatusBadge(inspectState?.registered ?? null)}
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="shrink-0 text-muted-foreground">{t("debug.syncStatus")}</span>
+          <span className="truncate font-mono text-xs">{syncSummary}</span>
+        </div>
         <div className="flex items-center justify-between gap-2">
           <span className="text-muted-foreground">{t("debug.channels")}</span>
           <span className="font-mono text-xs">
@@ -147,8 +276,16 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
         {inspectState && (
           <div className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">{t("debug.nativeState")}</span>
-            <pre className="overflow-x-auto rounded-md border bg-muted/30 p-2 font-mono text-[11px]">
+            <pre className="max-h-56 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-[11px]">
               {JSON.stringify(inspectState, null, 2)}
+            </pre>
+          </div>
+        )}
+        {systemChannels && systemChannels.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">{t("debug.systemChannels")}</span>
+            <pre className="max-h-36 overflow-auto rounded-md border bg-muted/30 p-2 font-mono text-[11px]">
+              {JSON.stringify(systemChannels, null, 2)}
             </pre>
           </div>
         )}
@@ -189,7 +326,7 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
               void runNativeAction("startPolling", async () => {
                 await props.startPolling()
                 appendLog("polling started")
-                setInspectState(await props.inspectPolling())
+                await refreshAllDiagnostics()
               })
             }
           >
@@ -203,7 +340,7 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
               void runNativeAction("stopPolling", async () => {
                 await props.stopPolling()
                 appendLog("polling stopped")
-                setInspectState(await props.inspectPolling())
+                await refreshAllDiagnostics()
               })
             }
           >
@@ -217,6 +354,8 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
               void runNativeAction("checkNow", async () => {
                 await props.checkNow()
                 appendLog("polling checkNow triggered")
+                await refreshAllDiagnostics()
+                scheduleFollowUpInspect()
               })
             }
           >
@@ -227,9 +366,35 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
             variant="outline"
             size="sm"
             onClick={() =>
+              void runNativeAction("forceResync", async () => {
+                await props.forceResync()
+                appendLog("polling force resynced")
+                await refreshAllDiagnostics()
+              })
+            }
+          >
+            <RotateCw className="mr-1 size-3.5" />
+            {t("debug.forceResync")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void runNativeAction("sendTestNotification", async () => {
+                await props.sendTestNotification()
+                appendLog("test notification posted")
+              })
+            }
+          >
+            <Send className="mr-1 size-3.5" />
+            {t("debug.sendTestNotification")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
               void runNativeAction("inspect", async () => {
-                const state = await props.inspectPolling()
-                setInspectState(state)
+                await refreshAllDiagnostics()
                 appendLog("inspect refreshed")
               })
             }
@@ -248,11 +413,11 @@ export const NotificationDebugPanel: SlotComponent<NotificationDebugPanelProps> 
               </Button>
             </div>
             <ScrollArea className="h-24 rounded-md border bg-muted/30 p-2">
-              <ul className="flex flex-col gap-0.5 font-mono text-[11px]">
-                {logs.map((line, index) => (
-                  <li key={index}>{line}</li>
+              <div className="flex flex-col gap-0.5 font-mono text-[11px] text-muted-foreground">
+                {logs.map((line, i) => (
+                  <div key={i}>{line}</div>
                 ))}
-              </ul>
+              </div>
             </ScrollArea>
           </div>
         )}

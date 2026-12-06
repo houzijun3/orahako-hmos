@@ -33,7 +33,7 @@ packages/bundle/{platform,academic,ysu}
 
 非教务应用只需选择 `platform`（可选配自己的 Shell 和功能插件），不应叠加 `academic` 或依赖它的 `ysu`。通用插件必须能在没有 `provider`、`session`、`query` 的情况下启动。层可插入条目、替换整份插件配置或停用条目，不会删除条目；重复条目和未知 patch ID 会报错。
 
-Activation 只由 `scripts/deploy-website.sh` 的 `APP_DEPLOYMENT=edgeone-pwa` 构建插入，用于 EdgeOne 同源代理鉴权；Android 和普通 platform 组合不安装该插件，Native 直连也不会发送 `x-activation`。
+Web 部署按需插入 Activation 插件用于同源代理鉴权；Android 与普通组合不安装该插件。
 
 ## 静态入口与根查询路由
 
@@ -66,7 +66,11 @@ Activation 只由 `scripts/deploy-website.sh` 的 `APP_DEPLOYMENT=edgeone-pwa` �
 
 `schedule` 服务向外暴露合并调课补丁、课程覆写、自定义日程与外部源后的统一 `allEntries`、`calendar` 与 `refresh()`；其余教务数据统一由 `provider`、`session` 与 `query` 底座按身份共享缓存提供，不额外为每个业务 UI 插件包装重复的数据服务。定制 Shell 或 `root` 界面插件可以按需消费这些服务自绘核心界面，并在冷门或系统页面回退渲染 `props.children`。
 
-教务运行时是可选服务：Provider 通过 `ctx.providers.registerProvider(schoolId, factory)` 注册；外部或私有插件可通过 `extendProvider` 扩展已有 Provider 的能力切片或行为，并通过 `registerReloginHandler` 注册自定义重登处理。`SchoolProvider` 以正交 `AcademicSliceMap` 组合认证和业务切片（含用于向校内第三方系统换取 CAS 票据的 `CasSlice`）；当请求触发 `AUTH_SESSION_EXPIRED` 且具备可复用凭据时，教务运行时会自动尝试一次无感重登。`reset()` / `logout()` 只用于用户显式操作；热替换和宿主退出调用本地 `dispose()`，新实例初始化前等待旧实例释放，旧实例不得再清理共享 Query、凭据或 Native 状态。`SchoolProvider.timeZone` 声明学校时区，`timetable.scheduleRules` 声明作息分界，通用教务算法不固定学校时区。Provider 的能力声明与 `supportedPlugins` 同时决定查询、页面、导航和功能插件是否可用。查询数据 record 可按身份共享，但每个插件的 descriptor、enabled 和订阅生命周期相互隔离；TTL/persist 策略由功能插件通过 `query.registerPolicy` 在自己的作用域注册，不在运行时枚举业务功能。默认组合只内置并默认选择 YSU；初始化向导仅在用户打开“更多学校”时从当前市场的 `provider` 类别发现其他学校，约定插件 ID 为 `<schoolId>.provider`，选择时安装该插件并验证对应 Provider 已注册，不在部署配置中枚举社区学校。学校确认后是固定应用身份，登录、账号和 App 内插件市场不提供切校或 Provider 安装入口；Provider 市场条目只服务于初始化向导。
+教务运行时是可选服务，按以下边界解耦平台与学校实现：
+
+- **Provider 与扩展**：学校通过 `ctx.providers.registerProvider(schoolId, factory)` 注册；外部或私有插件可通过 `extendProvider` 扩展能力切片，通过 `registerReloginHandler` 注册自定义重登。`SchoolProvider` 以正交 `AcademicSliceMap` 组合认证与业务切片（含用于向校内第三方系统换取票据的 `CasSlice`），`timeZone` 与 `timetable.scheduleRules` 声明学校时区与作息，通用算法不写死学校规则。
+- **会话与生命周期隔离**：触发 `AUTH_SESSION_EXPIRED` 且存在可复用凭据时，运行时自动尝试一次无感重登。`reset()` / `logout()` 仅用于用户显式退出；热替换与宿主退出只调用局部 `dispose()`，新实例初始化前等待旧实例释放，旧实例不得清理共享 Query、凭据或 Native 状态。
+- **能力门禁与缓存隔离**：Provider 的能力切片与 `supportedPlugins` 共同决定查询、页面与功能插件是否可用。Query record 按身份共享，但各插件的 descriptor、enabled、订阅生命周期及 `query.registerPolicy` 相互隔离。默认组合内置 YSU；初始化向导从市场 `provider` 类别发现更多学校（约定插件 ID `<schoolId>.provider`），选定后作为固定应用身份不再提供运行时切校。
 
 ## Slot、UI 与四份派生 Props
 
@@ -106,13 +110,13 @@ HTTP 单跳由 RCP 发送，重定向与 Cookie 仍归 JS CookieJar；敏感数�
 原生桥与网页资源随 HAP 固定打包，Harmony 不启用 Android OTA/APK 更新。
 具体能力范围与验证边界见 [HarmonyOS 工程说明](harmony/README.md)。
 
-外部 ZIP 使用 API v1 清单，仅能导入包内相对模块与 [`PLATFORM_MODULES`](packages/core/sdk/src/manifest.ts) 共享的模块实例。动态导入也必须是静态字符串或无插值模板字符串；计算表达式和 glob 会被拒绝。包格式、SDK 示例、独立仓库打包（`@orahako/cli` 的 `orahako pack`）与宿主演练打包（`pnpm plugin pack <plugin-directory> [output.zip]`）及发布字段见 [SDK 指南](packages/core/sdk/README.md) 与 [CLI 文档](packages/core/cli/README.md)。外部插件源码维护于 `Youwenqwq/orahako-plugins`。`orahako-community/plugin-registry` 的 `main` 分支合并后自动将产物归档到 **GitHub Immutable Releases** 并同步到 **Cloudflare R2**（`https://orahako-cdn.uwen.me/plugins/<id>/<version>.zip`），同时将紧凑 schema-v1 索引同步到 EdgeOne `STATS_KV`（独立 `REGISTRY_TOKEN`）；客户端优先读取 `https://orahako.welain.com/api/plugins`，失败时回退 Registry GitHub Raw。插件 ZIP 由 `zipUrl` 指向的 R2 直接分发并强制校验 SHA-256。
+外部 ZIP 使用 API v1 清单，仅能导入包内相对模块与 [`PLATFORM_MODULES`](packages/core/sdk/src/manifest.ts) 共享的模块实例；动态导入必须是静态字符串或无插值模板字符串，拒绝计算表达式与 glob。包格式、SDK 示例、打包命令（`orahako pack` / `pnpm plugin pack`）与市场发布规范见 [SDK 指南](packages/core/sdk/README.md) 与 [CLI 文档](packages/core/cli/README.md)。社区插件通过 [`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 审核收录并校验 SHA-256 分发。
 
 ## 安装、恢复与信任
 
-内核校验 ZIP 与清单，从 IndexedDB 加载已安装插件，再解析 Blob ESM 模块图。侧载与每次加载都会复核 API 和 `minAppVersion`；市场选择另检查平台、应用版本、原生能力，下载包校验 SHA-256。插件管理器在安装确认弹窗与插件详情页展示清单中声明的外部访问域名（`hosts`），并支持在详情页切换历史版本。更新失败时尝试恢复旧包；启动失败仍保留管理入口；安全模式跳过外部插件，并允许原生能力组合 mismatch 降级为可诊断状态。外部包不能以同 ID 覆盖内置插件，同 ID 拒绝发生在写库前，失败回滚不会注销内置运行时。
+内核校验 ZIP 与清单，从 IndexedDB 加载已安装插件，再解析 Blob ESM 模块图。侧载与每次加载均复核 API 与 `minAppVersion`；市场安装额外校验平台、应用版本、原生能力与 SHA-256。外部访问域名（`hosts`）在安装与详情中透明展示；更新失败时尝试恢复旧包，启动失败保留管理入口，安全模式跳过外部插件并允许原生能力 mismatch 降级为可诊断状态。外部包不得以同 ID 覆盖内置插件（写库前即拒绝），失败回滚不得注销内置运行时。
 
-插件可访问凭据、教务会话、个人数据、网络和 Native API。SHA-256 只证明包与索引字节一致，不证明发布者可信；安装与更新必须按同等风险评估。
+插件可访问凭据、教务会话、个人数据、网络和 Native API。SHA-256 只证明包与索引字节一致，不证明发布者可信，安装与更新需按同等风险评估。
 
 ## 验证门禁
 
@@ -128,4 +132,4 @@ npx cap sync
 cd android && ./gradlew verifyNativeComposition testDebugUnitTest
 ```
 
-架构门禁检查包导出、tsconfig、导入与组件边界。验证还应覆盖非教务组合启动、根路由与深链、外部功能/替代 Shell ZIP 的安装与停用，以及非 API v1 ZIP 的拒绝行为。Gradle 检查不代替真机 WebView、通知、闹钟、后台轮询、widget 与真实账号验收。
+架构门禁检查包导出、`tsconfig`、导入与组件边界。测试还应覆盖非教务组合启动、根路由与深链、外部功能/替代 Shell ZIP 的安装与停用，以及非 API v1 ZIP 的拒绝行为。

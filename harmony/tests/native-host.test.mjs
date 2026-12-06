@@ -226,7 +226,7 @@ function hapHarness({ autoComplete = true, bytes = Buffer.alloc(600_000, 42) } =
     } } }, "./Types": types,
   })
   const manager = new HapDownloads({ cacheDir: "/cache" }, (value) => events.push(value))
-  const args = { token: "12345678-1234-1234-1234-123456789abc", name: "orahako-0.1.5-unsigned.hap", url: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.5/orahako-0.1.5-unsigned.hap", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }
+  const args = { token: "12345678-1234-1234-1234-123456789abc", name: "orahako-0.1.6-unsigned.hap", url: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.6/orahako-0.1.6-unsigned.hap", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }
   return { manager, args, tasks, files, events, select: (value) => { selected = value } }
 }
 test("HAP download streams verification before allowing picker export and never starts an installer", async () => {
@@ -280,7 +280,7 @@ function environmentHarness(device = {}) {
     "@kit.BasicServicesKit": { deviceInfo },
     "@kit.AbilityKit": { bundleManager: {
       BundleFlag: { GET_BUNDLE_INFO_WITH_APPLICATION: 1 },
-      getBundleInfoForSelfSync: () => ({ name: "me.uwen.orahako", versionName: "0.1.5", versionCode: 6,
+      getBundleInfoForSelfSync: () => ({ name: "me.uwen.orahako", versionName: "0.1.6", versionCode: 7,
         targetVersion: 260001026, appInfo: { debug: false, appProvisionType: "debug" }, installTime: 1, updateTime: 2 })
     } },
     "@kit.ArkWeb": { webview: { WebviewController: {
@@ -304,7 +304,7 @@ test("environment snapshot isolates property errors and retains empty, zero and 
   assert.equal(fields.find((f) => f.key === "brand").status, "not-provided")
   assert.equal(fields.find((f) => f.key === "compileSdkVersion").value, "26.0.1")
   assert.equal(fields.find((f) => f.key === "activeWebEngine").value, "M144 (3)")
-  assert.equal(fields.find((f) => f.key === "versionName").value, "0.1.5")
+  assert.equal(fields.find((f) => f.key === "versionName").value, "0.1.6")
   assert(Number.isFinite(Date.parse(result.collectedAt)))
   assert(!fields.some((f) => ["serial", "udid", "ODID", "diskSN"].includes(f.key)))
 })

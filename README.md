@@ -23,19 +23,19 @@
 
 ## 架构速览
 
-API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI、业务插件和应用组合分别放在 `packages/{core,runtime,edu,client,plugins,bundle}`。`app/layout.tsx`、`app/page.tsx` 与 `app/manifest.ts` 提供静态根入口；运行时页面由 `ctx.router` 通过根路径查询参数定位，例如 `/?route=schedule`。
+API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI、业务插件和应用组合分别放在 `packages/{core,runtime,edu,client,plugins,bundle}`，所有运行时页面通过 `ctx.router` 以根路径查询参数定位（如 `/?route=schedule`）。
 
-默认应用按 `platform → academic → ysu` 叠加三个 Bundle。非教务应用只需平台 Bundle，不依赖 Provider、会话或教务查询；燕大组合在教务 Bundle 之上加入燕大 Provider 与应用配置。
+默认应用按 `platform → academic → ysu` 叠加三个 Bundle：非教务应用只需平台 Bundle，不依赖 Provider、会话或教务查询；燕大组合在教务 Bundle 之上加入燕大 Provider 与应用配置。更多边界与生命周期约束见 [插件组合架构](PLUGIN_ARCHITECTURE.md)。
 
 ## 功能与安装
 
-默认 composition 可提供成绩与 GPA、日程、考试与补考、学生信息、培养方案、评教、校园服务、通知、桌面小组件和扩展 Shell。功能是否出现由当前 Provider 的能力切片与 `supportedPlugins` 决定；教务运行时是可选组合。
+默认组合提供成绩与 GPA、日程、考试与补考、学生信息、培养方案、评教、校园服务、通知、桌面小组件和扩展 Shell；具体可用功能由当前 Provider 的能力切片与 `supportedPlugins` 决定。
 
 鸿蒙版从 [本项目 Releases](https://github.com/houzijun3/orahako-hmos/releases) 下载未签名 HAP 与对应完整源码，使用自己的开发者证书签名后安装。构建、签名及功能边界见 [鸿蒙移植说明](harmony/README.md)。应用内手动检查更新后会自动下载新版 HAP，并提供保存，不调用安装器。
 
-上游 Android 版仍可从 [原项目 Releases](https://github.com/Youwenqwq/orahako/releases) 获取 APK。Web 端是同一代码库的静态导出 PWA；原生端通过 Capacitor 打包，支持 OTA 热更新与外壳版本检测。应用内插件管理器可以安装市场包或可信来源的本地 ZIP。插件与应用同权，可访问凭据、会话、网络与 Native 能力，请只安装可信来源。
-
-外部插件源码维护于 [`Youwenqwq/orahako-plugins`](https://github.com/Youwenqwq/orahako-plugins)。[`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 的 `main` 分支合并后自动将产物归档至 GitHub Releases、上传至 Cloudflare R2（`https://orahako-cdn.uwen.me/plugins/<id>/<version>.zip`），并将紧凑 schema-v1 索引同步到 EdgeOne `STATS_KV`（独立 `REGISTRY_TOKEN` 鉴权）；客户端优先读取 `https://orahako.welain.com/api/plugins`，失败时回退 Registry GitHub Raw，插件 ZIP 由 `zipUrl` 指向的 R2 直接分发并校验 SHA-256。
+- **获取应用**：上游 Android 版从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载最新签名 APK；Web 端为同一代码库导出的静态 PWA，原生端通过 Capacitor 打包并支持 OTA 热更新。
+- **插件与市场**：应用内市场由社区仓库 [`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 维护（插件作者可通过 Pull Request 提交声明式收录），安装包下载后强制校验 SHA-256。应用内插件管理器也支持从本地安装可信来源的 ZIP 包。
+- **安全边界**：插件与宿主共享 JS 运行环境，可访问凭据、会话、网络与 Native 能力，请只安装可信来源。
 
 ### 数据与兼容性
 
@@ -68,18 +68,14 @@ npx cap sync
 cd android && ./gradlew verifyNativeComposition testDebugUnitTest
 ```
 
-发布入口：
+发布入口（详细流程与校验规范见 [发布指南](docs/RELEASE.md)）：
 
 ```sh
 pnpm run release
 ```
 
-发布由 GitHub Actions 构建不可变产物 `dist.zip` 与签名 APK 上传到 GitHub Release，并同步通道元数据到 EdgeOne `/api/version`。文档不表示已完成线上部署或真机验收；Android WebView、通知、闹钟、后台轮询、widget 和真实学校账号仍需单独验收。
-
 ## 相关项目与协议
 
-- [orahako-plugins](https://github.com/Youwenqwq/orahako-plugins) — 外部插件源码仓库
 - [orahako-community/plugin-registry](https://github.com/orahako-community/plugin-registry) — 社区插件市场索引与 ZIP 分发仓库
-- [ysu-sdk](https://github.com/Youwenqwq/ysu-sdk) — 教务系统 SDK
 
 本项目源代码按 [GPL-3.0 协议](LICENSE) 开放。

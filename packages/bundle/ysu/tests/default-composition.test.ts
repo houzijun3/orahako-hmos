@@ -1,9 +1,23 @@
 import { createMemoryPackageBackend, PluginHost, PluginPackageStore } from "@orahako/kernel"
 import { PLUGIN_API_VERSION, PLATFORM_MODULES } from "@orahako/sdk"
-import { describe, expect, it, vi } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import { appIdentity } from "../../../../app/composition/identity"
 import { platformModules } from "../../../../app/composition/platform-modules"
 import { createDefaultCompositionSource } from "../../../../app/composition/source"
+
+const previousDeployment = vi.hoisted(() => {
+  const previous = process.env.NEXT_PUBLIC_APP_DEPLOYMENT
+  process.env.NEXT_PUBLIC_APP_DEPLOYMENT = "edgeone-pwa"
+  return previous
+})
+
+afterAll(() => {
+  if (previousDeployment === undefined) {
+    delete process.env.NEXT_PUBLIC_APP_DEPLOYMENT
+  } else {
+    process.env.NEXT_PUBLIC_APP_DEPLOYMENT = previousDeployment
+  }
+})
 
 const defaultCompositionSource = createDefaultCompositionSource({ deployment: "native" })
 const { composition, plugins } = defaultCompositionSource

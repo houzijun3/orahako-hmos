@@ -76,10 +76,11 @@ export const evaluationPlugin = definePlugin({
     const { ui, slots, router, i18n, provider, session, query, overview } = ctx
     i18n.register(evaluationDictionary)
 
-    const EVALUATION_TTL_MS = 10 * 60 * 1000
-    query.registerPolicy("evaluation-types", { ttl: EVALUATION_TTL_MS, persist: false })
-    query.registerPolicy("evaluation-tasks", { ttl: EVALUATION_TTL_MS, persist: false })
-    query.registerPolicy("pending-evaluations", { ttl: EVALUATION_TTL_MS, persist: false })
+    const EVALUATION_TYPES_TTL_MS = 6 * 60 * 60 * 1000
+    const EVALUATION_TASKS_TTL_MS = 60 * 60 * 1000
+    query.registerPolicy("evaluation-types", { ttl: EVALUATION_TYPES_TTL_MS, persist: true })
+    query.registerPolicy("evaluation-tasks", { ttl: EVALUATION_TASKS_TTL_MS, persist: true })
+    query.registerPolicy("pending-evaluations", { ttl: EVALUATION_TASKS_TTL_MS, persist: true })
 
     const sources = createEvaluationSources({ query, provider, session })
     const viewStore = evaluationViewStore.create()

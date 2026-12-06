@@ -54,6 +54,7 @@ const CALENDAR_SYNC_DEBOUNCE_MS = 350
 export const NATIVE_FILES_CAPABILITY = "native.files@1"
 export const SCHEDULE_WIDGET_IDS = ["schedule", "tomorrow"] as const
 export type ScheduleWidgetId = (typeof SCHEDULE_WIDGET_IDS)[number]
+const SCHEDULE_WIDGET_SNAPSHOT_GROUP = "schedule"
 
 export interface CalendarSyncStatus {
   readonly syncing: boolean
@@ -987,7 +988,12 @@ export class ClassReminderAndWidgetController {
 
       await Promise.allSettled(
         SCHEDULE_WIDGET_IDS.map((widgetId) =>
-          this.widgets.update(widgetId, snapshotRecord, settingsRecord)
+          this.widgets.update(
+            widgetId,
+            snapshotRecord,
+            settingsRecord,
+            SCHEDULE_WIDGET_SNAPSHOT_GROUP
+          )
         )
       )
       if (!this.disposed && revision === this.widgetRevision && !this.stopped) {

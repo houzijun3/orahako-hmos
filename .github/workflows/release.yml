@@ -30,8 +30,12 @@ jobs:
       channel: ${{ steps.versions.outputs.channel }}
       apk_version_name: ${{ steps.versions.outputs.apk_version_name }}
       apk_version_code: ${{ steps.versions.outputs.apk_version_code }}
+      apk_armv7_version_code: ${{ steps.versions.outputs.apk_armv7_version_code }}
+      apk_arm64_version_code: ${{ steps.versions.outputs.apk_arm64_version_code }}
       web_checksum: ${{ steps.checksums.outputs.web_checksum }}
       apk_checksum: ${{ steps.checksums.outputs.apk_checksum }}
+      apk_armv7_checksum: ${{ steps.checksums.outputs.apk_armv7_checksum }}
+      apk_arm64_checksum: ${{ steps.checksums.outputs.apk_arm64_checksum }}
       r2_uploaded: ${{ steps.r2_upload.outputs.uploaded }}
 
     env:
@@ -95,20 +99,24 @@ jobs:
           }
           NODE
           )
-          read -r APK_VERSION_NAME APK_VERSION_CODE < <(cd android && ./gradlew -q :app:printReleaseVersion)
+          read -r APK_VERSION_NAME APK_VERSION_CODE APK_ARMV7_VERSION_CODE APK_ARM64_VERSION_CODE < <(cd android && ./gradlew -q :app:printReleaseVersion)
           {
             echo "VERSION=$VERSION"
             echo "CHANNEL=$CHANNEL"
             echo "APK_VERSION_NAME=$APK_VERSION_NAME"
             echo "APK_VERSION_CODE=$APK_VERSION_CODE"
+            echo "APK_ARMV7_VERSION_CODE=$APK_ARMV7_VERSION_CODE"
+            echo "APK_ARM64_VERSION_CODE=$APK_ARM64_VERSION_CODE"
           } >> "$GITHUB_ENV"
           {
             echo "version=$VERSION"
             echo "channel=$CHANNEL"
             echo "apk_version_name=$APK_VERSION_NAME"
             echo "apk_version_code=$APK_VERSION_CODE"
+            echo "apk_armv7_version_code=$APK_ARMV7_VERSION_CODE"
+            echo "apk_arm64_version_code=$APK_ARM64_VERSION_CODE"
           } >> "$GITHUB_OUTPUT"
-          echo "Web version: $VERSION ($CHANNEL) / Android: $APK_VERSION_NAME ($APK_VERSION_CODE)"
+          echo "Web version: $VERSION ($CHANNEL) / Android: $APK_VERSION_NAME (universal=$APK_VERSION_CODE, armv7=$APK_ARMV7_VERSION_CODE, arm64=$APK_ARM64_VERSION_CODE)"
 
       - name: Decode keystore
         env:
@@ -128,21 +136,29 @@ jobs:
             -PKEYSTORE_PASSWORD='${{ secrets.KEYSTORE_PASSWORD }}' \
             -PKEY_PASSWORD='${{ secrets.KEY_PASSWORD }}'
 
-      - name: Stage APK asset
+      - name: Stage universal and per-ABI APK assets
         run: |
           set -euo pipefail
-          cp android/app/build/outputs/apk/release/app-release.apk "app-release-${VERSION}.apk"
+          cp android/app/build/outputs/apk/release/app-universal-release.apk "app-release-${VERSION}-universal.apk"
+          cp android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk "app-release-${VERSION}-armeabi-v7a.apk"
+          cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk "app-release-${VERSION}-arm64-v8a.apk"
 
       - name: Compute artifact checksums
         id: checksums
         run: |
           set -euo pipefail
           WEB_CHECKSUM=$(sha256sum dist.zip | cut -d' ' -f1)
-          APK_CHECKSUM=$(sha256sum "app-release-${VERSION}.apk" | cut -d' ' -f1)
+          APK_CHECKSUM=$(sha256sum "app-release-${VERSION}-universal.apk" | cut -d' ' -f1)
+          APK_ARMV7_CHECKSUM=$(sha256sum "app-release-${VERSION}-armeabi-v7a.apk" | cut -d' ' -f1)
+          APK_ARM64_CHECKSUM=$(sha256sum "app-release-${VERSION}-arm64-v8a.apk" | cut -d' ' -f1)
           echo "web_checksum=$WEB_CHECKSUM" >> "$GITHUB_OUTPUT"
           echo "apk_checksum=$APK_CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "apk_armv7_checksum=$APK_ARMV7_CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "apk_arm64_checksum=$APK_ARM64_CHECKSUM" >> "$GITHUB_OUTPUT"
           echo "Web checksum: $WEB_CHECKSUM"
-          echo "APK checksum: $APK_CHECKSUM"
+          echo "Universal APK checksum: $APK_CHECKSUM"
+          echo "armeabi-v7a APK checksum: $APK_ARMV7_CHECKSUM"
+          echo "arm64-v8a APK checksum: $APK_ARM64_CHECKSUM"
 
       - name: Upload build assets
         env:
@@ -150,7 +166,11 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$TAG" --repo "$REPO" \
-            dist.zip "app-release-${VERSION}.apk" --clobber
+            dist.zip \
+            "app-release-${VERSION}-universal.apk" \
+            "app-release-${VERSION}-armeabi-v7a.apk" \
+            "app-release-${VERSION}-arm64-v8a.apk" \
+            --clobber
 
       - name: Upload build assets to Cloudflare R2
         id: r2_upload
@@ -195,11 +215,14 @@ jobs:
             --cache-control "public, max-age=31536000, immutable" \
             --only-show-errors
 
-          aws s3 cp "app-release-${VERSION}.apk" "s3://${BUCKET}/${PREFIX}/app-release-${VERSION}.apk" \
-            --endpoint-url "$ENDPOINT" \
-            --content-type "application/vnd.android.package-archive" \
-            --cache-control "public, max-age=31536000, immutable" \
-            --only-show-errors
+          for ABI in universal armeabi-v7a arm64-v8a; do
+            APK_ASSET="app-release-${VERSION}-${ABI}.apk"
+            aws s3 cp "$APK_ASSET" "s3://${BUCKET}/${PREFIX}/${APK_ASSET}" \
+              --endpoint-url "$ENDPOINT" \
+              --content-type "application/vnd.android.package-archive" \
+              --cache-control "public, max-age=31536000, immutable" \
+              --only-show-errors
+          done
 
           echo "Uploaded release assets to s3://${BUCKET}/${PREFIX}/"
           echo "uploaded=true" >> "$GITHUB_OUTPUT"
@@ -218,8 +241,12 @@ jobs:
       CHANNEL: ${{ needs.build.outputs.channel }}
       VERSION: ${{ needs.build.outputs.version }}
       APK_VERSION_CODE: ${{ needs.build.outputs.apk_version_code }}
+      APK_ARMV7_VERSION_CODE: ${{ needs.build.outputs.apk_armv7_version_code }}
+      APK_ARM64_VERSION_CODE: ${{ needs.build.outputs.apk_arm64_version_code }}
       WEB_CHECKSUM: ${{ needs.build.outputs.web_checksum }}
       APK_CHECKSUM: ${{ needs.build.outputs.apk_checksum }}
+      APK_ARMV7_CHECKSUM: ${{ needs.build.outputs.apk_armv7_checksum }}
+      APK_ARM64_CHECKSUM: ${{ needs.build.outputs.apk_arm64_checksum }}
       R2_UPLOADED: ${{ needs.build.outputs.r2_uploaded }}
       DISTRIBUTION_BASE_URL: ${{ vars.DISTRIBUTION_BASE_URL || 'https://orahako-cdn.uwen.me' }}
       VERSION_API_URL: ${{ vars.VERSION_API_URL || 'https://orahako.welain.com/api/version' }}
@@ -235,13 +262,14 @@ jobs:
           set -euo pipefail
           BODY=$(cat release-notes.txt)
           if [[ "${R2_UPLOADED}" == "true" ]]; then
-            BASE_URL="${DISTRIBUTION_BASE_URL%/}"
-            DIST_URL="${BASE_URL}/releases/${CHANNEL}/${TAG}/dist.zip"
-            APK_URL="${BASE_URL}/releases/${CHANNEL}/${TAG}/app-release-${VERSION}.apk"
+            RELEASE_BASE_URL="${DISTRIBUTION_BASE_URL%/}/releases/${CHANNEL}/${TAG}"
           else
-            DIST_URL="https://github.com/${REPO}/releases/download/${TAG}/dist.zip"
-            APK_URL="https://github.com/${REPO}/releases/download/${TAG}/app-release-${VERSION}.apk"
+            RELEASE_BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
           fi
+          DIST_URL="${RELEASE_BASE_URL}/dist.zip"
+          APK_URL="${RELEASE_BASE_URL}/app-release-${VERSION}-universal.apk"
+          APK_ARMV7_URL="${RELEASE_BASE_URL}/app-release-${VERSION}-armeabi-v7a.apk"
+          APK_ARM64_URL="${RELEASE_BASE_URL}/app-release-${VERSION}-arm64-v8a.apk"
 
           jq -n \
             --arg channel "$CHANNEL" \
@@ -250,8 +278,14 @@ jobs:
             --arg webChecksum "$WEB_CHECKSUM" \
             --arg apkDownloadUrl "$APK_URL" \
             --arg apkChecksum "$APK_CHECKSUM" \
+            --arg apkArmv7DownloadUrl "$APK_ARMV7_URL" \
+            --arg apkArmv7Checksum "$APK_ARMV7_CHECKSUM" \
+            --arg apkArm64DownloadUrl "$APK_ARM64_URL" \
+            --arg apkArm64Checksum "$APK_ARM64_CHECKSUM" \
             --arg body "$BODY" \
             --argjson apkVersionCode "$APK_VERSION_CODE" \
+            --argjson apkArmv7VersionCode "$APK_ARMV7_VERSION_CODE" \
+            --argjson apkArm64VersionCode "$APK_ARM64_VERSION_CODE" \
             '{
               channel: $channel,
               webVersion: $webVersion,
@@ -261,6 +295,18 @@ jobs:
               minApkVersionCode: $apkVersionCode,
               apkDownloadUrl: $apkDownloadUrl,
               apkChecksum: $apkChecksum,
+              apkVariants: {
+                "armeabi-v7a": {
+                  versionCode: $apkArmv7VersionCode,
+                  downloadUrl: $apkArmv7DownloadUrl,
+                  checksum: $apkArmv7Checksum
+                },
+                "arm64-v8a": {
+                  versionCode: $apkArm64VersionCode,
+                  downloadUrl: $apkArm64DownloadUrl,
+                  checksum: $apkArm64Checksum
+                }
+              },
               body: $body
             }' > channel-payload.json
 

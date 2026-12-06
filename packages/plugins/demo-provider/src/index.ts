@@ -12,7 +12,7 @@ import {
   type DemoOnboardingEntryOwner,
   type DemoProviderDictionary,
 } from "./banner"
-import { DEMO_SCHOOL_ID } from "./data"
+import { DEMO_SCHOOL_ID } from "./constants"
 import { createDemoProvider, DEMO_DEFAULT_PASSWORD, DEMO_DEFAULT_USERNAME } from "./demo-provider"
 
 declare module "@orahako/sdk" {

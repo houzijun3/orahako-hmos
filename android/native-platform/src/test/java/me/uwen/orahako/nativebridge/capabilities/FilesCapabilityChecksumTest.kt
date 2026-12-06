@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class FilesCapabilityChecksumTest {
     @Test
@@ -25,5 +26,24 @@ class FilesCapabilityChecksumTest {
         assertFalse(isSha256Hex("A".repeat(64)))
         assertFalse(isSha256Hex("a".repeat(63)))
         assertFalse(isSha256Hex("g".repeat(64)))
+    }
+
+    @Test
+    fun `staleUpdateApks removes only older equal or corrupt APKs`() {
+        val equal = File("equal.apk")
+        val older = File("older.apk")
+        val newer = File("newer.apk")
+        val corrupt = File("corrupt.apk")
+        val nonApk = File("notes.txt")
+        val versions = mapOf(equal to 7L, older to 6L, newer to 8L)
+        val inspected = mutableListOf<File>()
+
+        val stale = staleUpdateApks(listOf(equal, older, newer, corrupt, nonApk), 7L) {
+            inspected += it
+            versions[it]
+        }
+
+        assertEquals(listOf(equal, older, corrupt), stale)
+        assertEquals(listOf(equal, older, newer, corrupt), inspected)
     }
 }

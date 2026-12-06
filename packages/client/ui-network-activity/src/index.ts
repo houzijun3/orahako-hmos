@@ -24,6 +24,7 @@ import { formatDuration, NetworkActivityStrip, type NetworkActivityStripProps } 
 declare module "@orahako/sdk" {
   interface SlotMap {
     "shell.activity": { kind: "list"; owner: Record<string, never> }
+    "shell.header.below": { kind: "list"; owner: Record<string, never> }
     "shell.overlay": { kind: "list"; owner: Record<string, never> }
   }
 }
@@ -121,6 +122,27 @@ export const networkActivityPlugin = definePlugin({
           dictionary: networkActivityDictionary,
           store: storeInstance,
           inject: () => ({
+            placement: "inline" as const,
+            translateExternal: (key: string, locale: PluginLocale) =>
+              translateAcrossPlugins(ctx.i18n, key, locale),
+            hooks: {
+              activity: ctx.http.activity.state,
+            },
+          }),
+        },
+        NetworkActivityStrip
+      )
+    )
+
+    ctx.slots.inject("shell.header.below", () =>
+      ctx.slots.register(
+        {
+          id: "activity-panel",
+          slot: "shell.header.below",
+          dictionary: networkActivityDictionary,
+          store: storeInstance,
+          inject: () => ({
+            placement: "below" as const,
             translateExternal: (key: string, locale: PluginLocale) =>
               translateAcrossPlugins(ctx.i18n, key, locale),
             hooks: {

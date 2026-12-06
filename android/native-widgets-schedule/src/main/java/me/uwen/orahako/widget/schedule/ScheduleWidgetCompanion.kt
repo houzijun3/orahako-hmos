@@ -14,6 +14,7 @@ object ScheduleWidgetCompanion {
     const val CAPABILITY_ID = "widgets.schedule"
     const val SCHEDULE_WIDGET_ID = "schedule"
     const val TOMORROW_WIDGET_ID = "tomorrow"
+    const val SNAPSHOT_GROUP = "schedule"
 
     val WIDGET_IDS: List<String> = listOf(SCHEDULE_WIDGET_ID, TOMORROW_WIDGET_ID)
 

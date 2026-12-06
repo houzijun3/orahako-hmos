@@ -45,7 +45,12 @@ class ScheduleWidgetsCapability(
                 val snapshot = payload.requireObject("snapshot")
                     ?: throw IllegalArgumentException("Missing 'snapshot'")
                 val settings = payload.requireObject("settings")
-                controller.update(ScheduleWidgetCompanion.WIDGET_IDS, snapshot, settings)
+                controller.update(
+                    ScheduleWidgetCompanion.WIDGET_IDS,
+                    snapshot,
+                    settings,
+                    ScheduleWidgetCompanion.SNAPSHOT_GROUP,
+                )
             }
 
             "settings" -> {

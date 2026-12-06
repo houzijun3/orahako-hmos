@@ -32,6 +32,17 @@ function reply(status = 200, headers = {}, bodyBase64 = ""): HarmonyHttpReply {
 afterEach(() => vi.unstubAllGlobals())
 
 describe("Harmony platform and native resource fetch", () => {
+  it("does not query Android ABIs through Capacitor or the Harmony bridge", async () => {
+    const call = hostWithReplies([])
+    const registerPlugin = vi.fn(() => {
+      throw new Error("Unexpected Capacitor access")
+    })
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, registerPlugin })
+    await expect(NativeCompanion.getSupportedAbis()).resolves.toEqual({ supportedAbis: [] })
+    expect(call).not.toHaveBeenCalled()
+    expect(registerPlugin).not.toHaveBeenCalled()
+  })
+
   it("routes the SDK capability helper through the Harmony host", async () => {
     const call = vi.fn(async () => ({ supported: true }))
     const host: HarmonyHost = {

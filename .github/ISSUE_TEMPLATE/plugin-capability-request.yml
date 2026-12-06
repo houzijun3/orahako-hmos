@@ -1,0 +1,33 @@
+name: Plugin Capability / SDK Request
+description: Request a new public SDK API, Slot, service, UI primitive, or native capability instead of coupling to host internals.
+title: "[SDK / Capability]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Orahako is in active 0.x development and expands host extension points actively. If a plugin requirement cannot be met cleanly through `@orahako/sdk`, `@orahako/ui-primitives`, `@orahako/academic-sdk`, or `@orahako/cli`, describe it here instead of probing host internals.
+  - type: textarea
+    id: plugin_context
+    attributes:
+      label: Plugin scenario
+      description: What are you building and which plugin kind (`feature`, `shell`, `theme`, `provider`, `runtime`) does it use?
+    validations:
+      required: true
+  - type: textarea
+    id: missing_capability
+    attributes:
+      label: Missing public capability
+      description: Which Slot, Context service, Native capability, UI primitive, Academic slice, or CLI feature is missing or insufficient?
+    validations:
+      required: true
+  - type: textarea
+    id: proposed_api
+    attributes:
+      label: Proposed contract (optional)
+      description: Minimal API shape, slot name, or manifest/runtime behavior you would expect.
+  - type: textarea
+    id: workaround_avoided
+    attributes:
+      label: Host coupling / workaround you want to avoid (optional)
+      description: What internal probe, host DOM patch, or brittle hack would otherwise be required?

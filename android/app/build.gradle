@@ -13,6 +13,14 @@ if (!nativeCompositionProviderClass?.toString()?.trim()) {
 }
 nativeCompositionProviderClass = nativeCompositionProviderClass.toString().trim()
 
+// Universal remains installable by already-deployed updaters. Split updates use
+// distinct versionCodes so Android and the release manifest can identify each ABI.
+def abiVersionCodeScale = 10
+def abiVersionCodeOffsets = [
+    'armeabi-v7a': 1,
+    'arm64-v8a'  : 2,
+]
+
 android {
     namespace = "me.uwen.orahako"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -23,7 +31,7 @@ android {
         applicationId "me.uwen.orahako"
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
-        versionName "1.7.0-alpha.7"
+        versionName "1.7.0-alpha.9"
         def versionMatcher = versionName =~ /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/
         if (!versionMatcher.matches()) {
             throw new GradleException("Invalid versionName: ${versionName}")
@@ -55,6 +63,7 @@ android {
                 stageCode = 50 + prereleaseNumber
             }
         }
+        // Variant outputs scale this base and append their ABI offset below.
         versionCode major * 1000000 + minor * 10000 + patch * 100 + stageCode
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "String", "NATIVE_COMPOSITION_PROVIDER", "\"${nativeCompositionProviderClass}\""
@@ -92,6 +101,29 @@ android {
         jniLibs {
             // Avoid "Unable to strip" warnings in NDK-less build environments.
             keepDebugSymbols += "**/libquickjs.so"
+        }
+    }
+    splits {
+        abi {
+            enable = true
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a'
+            universalApk = true
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.outputs.each { output ->
+            def abi = output.filters.find {
+                it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI
+            }?.identifier
+            def offset = abi == null ? 0 : abiVersionCodeOffsets[abi]
+            if (offset == null) {
+                throw new GradleException("No versionCode offset configured for ABI: ${abi}")
+            }
+            output.versionCode.set(android.defaultConfig.versionCode * abiVersionCodeScale + offset)
         }
     }
 }
@@ -214,7 +246,13 @@ tasks.named('preBuild').configure {
 
 tasks.register('printReleaseVersion') {
     doLast {
-        println("${android.defaultConfig.versionName} ${android.defaultConfig.versionCode}")
+        def universalVersionCode = android.defaultConfig.versionCode * abiVersionCodeScale
+        println([
+            android.defaultConfig.versionName,
+            universalVersionCode,
+            universalVersionCode + abiVersionCodeOffsets['armeabi-v7a'],
+            universalVersionCode + abiVersionCodeOffsets['arm64-v8a'],
+        ].join(' '))
     }
 }
 

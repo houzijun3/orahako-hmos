@@ -5,15 +5,24 @@ export interface UpdateMirror {
   readonly value: string
 }
 
+export interface UpdateApkVariant {
+  readonly versionCode: number
+  readonly downloadUrl: string
+  /** SHA-256 (lowercase hex) of this signed ABI split. */
+  readonly checksum: string
+}
+
 export interface UpdateManifestEntry {
   readonly webVersion?: string
   readonly webDownloadUrl?: string
   /** SHA-256 (lowercase hex) of the web bundle zip. */
   readonly webChecksum?: string
+  /** Universal APK fields retained for updaters in already-deployed shells. */
   readonly apkVersionCode?: number
   readonly apkDownloadUrl?: string
-  /** SHA-256 (lowercase hex) of the signed APK. */
+  /** SHA-256 (lowercase hex) of the signed universal APK. */
   readonly apkChecksum?: string
+  readonly apkVariants?: Partial<Record<"arm64-v8a" | "armeabi-v7a", UpdateApkVariant>>
   readonly minApkVersionCode?: number
   readonly body?: string
 }

@@ -1,7 +1,7 @@
 # HarmonyOS 7 移植
 
-基于上游 `v0.15.0-canary.16`（`258cfbd73e6590a08098e45968506f7c5c9e0bd5`）。
-独立包名 `me.uwen.orahako`，HAP 版本 `0.1.5`；可与旧燕大终端并存。
+基于上游 `0.15.0-canary.19` 及发布后的 SDK 0.3.1 更新（`a8f82c7ac2fac42827dcd15fa2b01a794f297ffb`）。
+独立包名 `me.uwen.orahako`，HAP 版本 `0.1.6`；可与旧燕大终端并存。
 React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkTS。
 
 ## 当前范围
@@ -26,7 +26,7 @@ React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkT
 ## 构建
 
 需要 Node.js 26、PowerShell、带 API 26 / `26.0.1` SDK 的 DevEco Studio。
-本次环境为 DevEco Studio `26.0.1.550`、SDK `26.0.1.130`。
+本次环境为 DevEco Studio `26.0.1.650`、SDK `26.0.1.130`。
 `compatibleSdkVersion` 是 `6.1.0(23)`，当前验收目标为 HarmonyOS 7 / API 26。
 
 在仓库根目录执行：
@@ -45,26 +45,18 @@ React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkT
 
 推荐在英文路径的 Git 工作区开发；此时直接编译 `harmony/app`，供 DevEco 和 Codex 共用。
 原生编译器不支持中文目录，只有此情况才默认在同盘 `CodexBuild/orahako-harmony` 生成编译副本。
-构建缓存统一使用 `E:/CodexCache`，源码、构建输出与 HAP 留在 E 盘工作区。
 可通过 `-BuildDirectory E:/OtherAsciiPath/orahako` 指定位置。
 `stage-app.mjs` 保留编译副本中已有的 DevEco 签名配置。
 
-`build.ps1`、`deveco.ps1` 和 `sign.ps1` 会加载统一的缓存环境，显式设置
-TEMP/TMP、npm、pnpm store、Gradle、Hvigor、OHPM、Java 和 Playwright 目录。
-拒绝 C 盘缓存根目录与 C 盘工作区，不回退到系统默认临时目录。
-Node 26 可安装在非 C 盘并加入 PATH；本机固定使用
-`E:/CodexCache/tools/node-v26.14.0-win-x64`，原生构建使用 DevEco 配套 Node/JBR。
-如需其他非 C 盘缓存位置，先设置当前进程的 `ORAHAKO_CACHE_ROOT`。
-独立运行 Node、Gradle 或浏览器测试前，在同一个终端加载：
+Web 构建使用 Node 26，原生构建使用 DevEco 配套 Node/JBR。默认使用各工具的
+标准缓存位置；需要统一管理时，可在当前进程设置 `ORAHAKO_CACHE_ROOT` 为自选的
+绝对目录。build/deveco/sign 入口会应用该可选配置，不限制盘符。
+独立运行工具时，设置变量后加载 `. ./harmony/toolchain/environment.ps1`。
 
-```powershell
-. ./harmony/toolchain/environment.ps1
-node harmony/.tools/web/node_modules/playwright/cli.js install chromium
-```
+浏览器测试可通过 `PLAYWRIGHT_BROWSERS_PATH` 指定安装目录，或通过
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定浏览器。
 
-浏览器测试不再默认读取 C 盘 Chromium；可指定非 C 盘的 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`。
-
-产物：`harmony/artifacts/orahako-0.15.0-canary.16-harmony-0.1.5-unsigned.hap`。
+产物：`harmony/artifacts/orahako-0.15.0-canary.19-harmony-0.1.6-unsigned.hap`。
 `inspect-hap.mjs` 检查实际 HAP 的包名、ArkTS、Web 资源和桥脚本，输出大小及 SHA-256。
 
 ## 本项目调试签名和安装

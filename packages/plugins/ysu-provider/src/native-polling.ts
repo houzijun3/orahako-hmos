@@ -1,7 +1,11 @@
 import type { NativePollingSlice } from "@orahako/academic-sdk"
 import { YSU_BACKGROUND_WORKER_SCRIPT, YSU_NOTIFICATION_CHANNELS } from "./background-worker"
 import type { YSUContext } from "./context"
-import { YSU_PROVIDER_PLUGIN_ID, YSU_SECURE_KEY_CAS_TGC } from "./ysu-config"
+import {
+  YSU_PROVIDER_PLUGIN_ID,
+  YSU_SECURE_KEY_CAS_TGC,
+  YSU_STORAGE_KEY_MFA_FINGERPRINT,
+} from "./ysu-config"
 
 export interface NativeFieldMappings {
   readonly grade: Record<string, string[]>
@@ -93,11 +97,40 @@ export function createYsuNativePolling(ctx: YSUContext): YsuNativePolling {
     return ctx.storage.secure.getItem(YSU_SECURE_KEY_CAS_TGC)
   }
 
+  async function getExtraPayload(): Promise<Record<string, unknown>> {
+    try {
+      const raw = await ctx.storage.local.getItem(YSU_STORAGE_KEY_MFA_FINGERPRINT)
+      if (!raw) return {}
+      const parsed: unknown = JSON.parse(raw)
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+      const record = parsed as Record<string, unknown>
+      const value = typeof record.value === "string" ? record.value.trim() : ""
+      if (!value) return {}
+      return {
+        mfaFingerprint: {
+          name:
+            typeof record.name === "string" && record.name.trim()
+              ? record.name.trim()
+              : "MULTIFACTOR_BROWSER_FINGERPRINT",
+          value,
+          domain:
+            typeof record.domain === "string" && record.domain.trim()
+              ? record.domain.trim()
+              : ctx.urls.casCookieDomain,
+          path: typeof record.path === "string" && record.path.trim() ? record.path.trim() : "/",
+        },
+      }
+    } catch {
+      return {}
+    }
+  }
+
   return {
     handlerId: "ysu",
     pluginId: YSU_PROVIDER_PLUGIN_ID,
     getServerConfig,
     getAuthToken,
+    getExtraPayload,
     getBackgroundScript: () => YSU_BACKGROUND_WORKER_SCRIPT,
     getNotificationChannels: () => YSU_NOTIFICATION_CHANNELS,
   }

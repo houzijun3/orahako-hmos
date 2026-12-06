@@ -16,13 +16,11 @@
 - **复杂画布上的浮层**：悬浮在地图、图片等复杂背景之上的控件，优先用柔和磨砂面 + 极弱阴影（如 `bg-card/85 backdrop-blur-md shadow-sm`），避免生硬的实色白描边。
 - **分组与分割线**：设置项、信息列表、评论区优先用 `GroupedList`（仿 iOS 图标后缩进断线），避免手写通栏实线分割。
 - **克制与光学对齐**：去掉无信息增量的装饰文案、重复标题与多余图标；视觉重心与数学对齐冲突时优先光学对齐。
-- **主题色与动态取色语义分工（避免把 `foreground` 与 `primary` 混用）**：
-  - 默认黑白主题下 `--foreground` 与 `--primary` 视觉相近，但开启彩色主题或自定义背景图动态取色后会明显分化，因此必须按视觉角色严格区分：
-    1. **主操作 / 强激活 / 唯一焦点 → `bg-primary text-primary-foreground`**（主按钮、`Switch` 开启、`Slider` 进度条、`FilterChips` 选中、日程“今天”徽章、步骤进度条等）；禁止用 `bg-foreground text-background` 充当主操作或选中态。
-    2. **轻激活 / 带底盒的图标容器 → `bg-primary/10 text-primary/85 dark:bg-primary/14 dark:text-primary/90`**（选中胶囊用 `bg-primary/12 text-primary dark:bg-primary/18`，适用于底栏选中胶囊、`GroupedListIcon`、`EmptyMedia(icon)`、插件市场默认图标、二级选中标签等）；禁止在带底色的图标容器内使用 `bg-muted text-foreground`（彩色主题下会产生“彩底死黑图标”）。
-    3. **正文 / 副文案 / 无底盒辅助图标 → `text-foreground`、`text-muted-foreground`**（标题正文、列表右箭头、待机小图标等），不随意染成 `text-primary` 抢焦点。
-    4. **必须与 `primary` 拉开对比的叠层 → 才使用 `bg-foreground`**（`Tooltip` 浮层、叠加在 `bg-primary` 进度条之上的指针圆点或均分刻度线）。
-  - 优先通过 `@orahako/ui-primitives` 统一承载选中态与图标容器（`Switch`、`Slider`、`Tabs`、`Toggle`、`FilterChips`、`GroupedListIcon`、`EmptyMedia`），减少各插件手写。
+- **主题色与动态取色语义分工**（彩色主题与动态取色下 `--foreground` 与 `--primary` 会明显分化，需按视觉角色区分，优先复用 `@orahako/ui-primitives`）：
+  1. **主操作 / 强激活 / 唯一焦点 → `bg-primary text-primary-foreground`**：主按钮、开关开启、进度条、选中筛选标签等（不用 `bg-foreground text-background` 替代）。
+  2. **轻激活 / 带底盒图标容器 → `bg-primary/10 text-primary/85 dark:bg-primary/14 dark:text-primary/90`**（选中胶囊用 `bg-primary/12 text-primary dark:bg-primary/18`）：底栏选中态、`GroupedListIcon`、`EmptyMedia(icon)`、二级选中标签等（不用 `bg-muted text-foreground`）。
+  3. **正文 / 副文案 / 无底盒辅助图标 → `text-foreground`、`text-muted-foreground`**：标题、列表箭头、待机图标等，不随意染成 `text-primary`。
+  4. **叠层对比元素 → `bg-foreground`**：`Tooltip` 浮层、叠加在 `bg-primary` 进度条上的刻度线或指针圆点。
 
 ---
 
@@ -42,9 +40,7 @@
 - **页面级刷新与操作收口**：
   - **页面级刷新**：统一通过 `ui.registerPage({ pullRefresh })` 声明，由宿主 Shell 按端形态自动呈现（移动端默认下拉刷新手势，桌面端自动在顶栏显示统一刷新按钮；存在手势冲突的页面如拖拽画布/地图可设 `gesture: false`，关闭下拉手势并改为双端顶栏显示统一刷新按钮）。避免在 `shell.header.actions` 或正文手写重复的页面级刷新按钮。
   - **其他页面级主操作**：筛选、切换学期、业务扫描/同步等页面级主操作优先注册到顶栏操作槽 `shell.header.actions`（右上角），避免在正文另起杂乱按钮栏或把操作挤到屏幕边缘。
-- **多 Tab 与视图切换**：
-  - 页内多 Tab 优先用 `Tabs` + `SwipeableTabsPanels`（移动端自带左右滑动切 Tab）；独立多视图插件可采用底部导航栏切换。
-  - 仅使用 `<Tabs><TabsList /></Tabs>` 而无 `<TabsContent>` 时，确认不引入整屏最小高度撑高顶栏。
+- **多 Tab 与视图切换**：页内多 Tab 优先用 `Tabs` + `SwipeableTabsPanels`（移动端自带左右滑动切 Tab）；独立多视图插件可采用底部导航栏切换。
 - **返回栈完整性**：抽屉、全屏查看器、子页面接入 `BackLayer` / `useBackHandler`；进详情页保留来源上下文，返回回到触发页（如从插件市场进详情，返回回到插件市场而非“已安装”）。
 - **总览挂件定位**：总览挂件默认只做高频状态速览与轻跳转，避免内嵌复杂表单或重交互预约流程。
 
@@ -73,7 +69,7 @@
   - 同时监听 `onLostPointerCapture`，并在 Drawer/Modal 打开时清理残留指针，防止 Android WebView / Vaul 中断手势后“幽灵指针”卡死缩放；
   - 在非被动 `touchmove` 上拦截多指手势，防止 Android WebView 原生视口双指缩放穿透整页；
   - 局部横向/拖拽手势避让下拉刷新与 Tab 左右滑动。
-- **尊重官方底图**：有清晰官方底图（如座位平面图）时优先复用底图配合点位交互，点位上不叠加文字遮挡底图自带信息。
+- **叠加底图信息**：有清晰官方底图时优先直接复用，交互点位上不叠加冗余文字遮挡底图信息。
 
 ---
 

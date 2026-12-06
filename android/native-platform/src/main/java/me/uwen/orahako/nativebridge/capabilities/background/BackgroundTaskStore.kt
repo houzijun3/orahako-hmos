@@ -83,9 +83,11 @@ class FileBackgroundScriptStorage(context: Context) : BackgroundScriptStorage {
 internal object BackgroundTaskStore {
     private const val TASK_PREFIX = "task:"
     private const val DIAG_PREFIX = "diag:"
+    private const val EXEC_PREFIX = "exec:"
 
     private fun taskKey(key: BackgroundTaskKey) = "$TASK_PREFIX${key.storageKey}"
     private fun diagKey(key: BackgroundTaskKey) = "$DIAG_PREFIX${key.storageKey}"
+    private fun execKey(key: BackgroundTaskKey) = "$EXEC_PREFIX${key.storageKey}"
 
     fun load(store: NativeStateStore, key: BackgroundTaskKey): BackgroundTaskRecord? =
         parse(store.getString(taskKey(key), ""))
@@ -106,6 +108,7 @@ internal object BackgroundTaskStore {
     fun remove(store: NativeStateStore, key: BackgroundTaskKey) {
         store.remove(taskKey(key))
         store.remove(diagKey(key))
+        store.remove(execKey(key))
     }
 
     fun saveDiagnostics(store: NativeStateStore, key: BackgroundTaskKey, diagnosticsJson: String) {
@@ -116,6 +119,17 @@ internal object BackgroundTaskStore {
         val raw = store.getString(diagKey(key), "")
         if (raw.isBlank()) return emptyMap()
         val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+        return jsonObjectToMap(obj)
+    }
+
+    fun saveExecutionRecord(store: NativeStateStore, key: BackgroundTaskKey, record: JSONObject) {
+        store.putString(execKey(key), record.toString())
+    }
+
+    fun loadExecutionRecord(store: NativeStateStore, key: BackgroundTaskKey): Map<String, Any?>? {
+        val raw = store.getString(execKey(key), "")
+        if (raw.isBlank()) return null
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         return jsonObjectToMap(obj)
     }
 

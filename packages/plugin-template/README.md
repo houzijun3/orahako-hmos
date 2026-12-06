@@ -1,19 +1,16 @@
 # 插件模板
 
-复制本目录，修改 `manifest.json` 的 ID、名称和版本，再实现 `src/index.tsx` 与页面。模板使用 API v1 的 `definePlugin` 注册派生 Props 页面，并通过 `slots.inject` 等待默认 Shell 的 `shell.header.actions` Slot。
+复制本目录，修改 `manifest.json` 后实现 `src/index.tsx`。打包后可在应用「我的 → 插件 → 安装 ZIP」侧载。
 
 ```bash
-# 在独立插件仓库中使用（无需克隆宿主仓库）
+# 独立插件仓库
 pnpm add -D @orahako/sdk @orahako/ui-primitives @orahako/cli
 pnpm exec orahako pack <你的插件目录>
 
-# 或在宿主仓库根目录中直接打包
-pnpm install
+# 宿主仓库根目录
 pnpm plugin pack <你的插件目录>
 ```
 
-随后在应用「我的 → 插件 → 安装 ZIP」中选择生成的包。插件完整运行于应用主上下文，请只安装信任的包。
+插件组件可直接使用 Tailwind 工具类（打包器会自动编译为 `dist/tailwind.css` 并映射宿主主题 Token），自定义 CSS 可通过 `import "./style.css"` 引入；无需自行配置 Tailwind 构建。公共 API 见 [SDK 指南](../core/sdk/README.md)。
 
-模板组件直接使用 Tailwind 类（如 `text-muted-foreground`）。打包器会把源码中用到的工具类编译成 `dist/tailwind.css` 并加入 ZIP 清单，映射到宿主颜色、圆角和明暗主题；自带 CSS 通过 `import "./style.css"` 保留为 `dist/index.css`。不要为插件单独引入 Tailwind 构建或 preflight。
-
-公共契约见 [SDK 源码](../core/sdk/src/index.ts)。
+插件自身的 Web/DOM 逻辑（在 `ctx.effect` 中清理）、端能力降级以及插件间通过 `provides`/`Slot` 互扩均可自主实现；若确实受限于宿主公开能力，请直接提交 [能力扩展 Issue](https://github.com/Youwenqwq/orahako/issues/new?template=plugin-capability-request.yml)，不要去耦合或探测宿主内部实现。

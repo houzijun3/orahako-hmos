@@ -72,8 +72,8 @@ data class OtaRollbackDecision(
 class OtaManager(
     private val rootDir: File,
     private val storage: OtaStateStorage,
-    // SUNSET(after: v0.15.0, #33): Remove legacy directory sweep after Capgo migration completes.
-    private val legacyDirsToSweep: List<File> = emptyList(),
+    // SUNSET(after: v0.15.0, #33): Remove legacy path sweep after Capgo migration completes.
+    private val legacyPathsToSweep: List<File> = emptyList(),
 ) {
     private val lock = Any()
     private val bundlesDir: File get() = File(rootDir, BUNDLES_DIR)
@@ -81,7 +81,7 @@ class OtaManager(
 
     fun reconcileOnStartup(currentNativeVersionCode: Long): OtaStartupDecision = synchronized(lock) {
         deleteRecursivelyQuietly(stagingDir)
-        for (legacy in legacyDirsToSweep) {
+        for (legacy in legacyPathsToSweep) {
             if (legacy.exists()) {
                 deleteRecursivelyQuietly(legacy)
             }

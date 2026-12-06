@@ -3,7 +3,7 @@ import type { UpdateChannel, UpdateInfo } from "./contract"
 
 export interface UpdaterPreferencesState {
   readonly mirror: string
-  readonly channel: UpdateChannel
+  readonly channel: UpdateChannel | null
 }
 
 export function isUpdateChannel(value: unknown): value is UpdateChannel {
@@ -13,7 +13,7 @@ export function isUpdateChannel(value: unknown): value is UpdateChannel {
 export const updaterPreferencesStore = defineStore({
   init: (): UpdaterPreferencesState => ({
     mirror: "",
-    channel: "stable",
+    channel: null,
   }),
   persist: {
     key: "preferences",

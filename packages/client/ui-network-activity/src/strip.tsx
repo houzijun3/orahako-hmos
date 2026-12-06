@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react"
+import { Loader2, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type {
   DerivedComponentProps,
@@ -170,7 +170,10 @@ function taskLabel(t: Translator<NetworkActivityDictionary>, task: NetworkTask):
   return t("taskCount", { label: task.label, done, total: task.total })
 }
 
+export type NetworkActivityPlacement = "inline" | "below"
+
 export interface NetworkActivityStripInject {
+  readonly placement?: NetworkActivityPlacement
   readonly translateExternal: (key: string, locale: PluginLocale) => string
   readonly hooks: {
     readonly activity: ObservableSource<NetworkActivitySnapshot>
@@ -186,7 +189,7 @@ export type NetworkActivityStripProps = DerivedComponentProps<
 >
 
 export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (props) => {
-  const { t, locale, translateExternal, useStore, useActivity } = props
+  const { t, locale, placement, translateExternal, useStore, useActivity } = props
   const density = useStore((state) => state.density)
   const showRequestLabel = useStore((state) => state.showRequestLabel)
   const showTiming = useStore((state) => state.showTiming)
@@ -196,11 +199,17 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
   const tasks = snapshot.tasks
   const hasTasks = tasks.length > 0
   const isBusy = hasActive || hasTasks
-  const needsTick = isBusy && (density !== "compact" || showTiming)
+  const isCompact = density === "compact"
+  const activePlacement =
+    placement === undefined ||
+    (placement === "inline" && isCompact) ||
+    (placement === "below" && !isCompact)
+  const needsTick = activePlacement && isBusy && (!isCompact || showTiming)
   const [now, setNow] = useState(monotonicNow)
   const [summaryVisible, setSummaryVisible] = useState(false)
   const [compactDoneVisible, setCompactDoneVisible] = useState(false)
   const [compactDoneKey, setCompactDoneKey] = useState(0)
+  const [debugDismissed, setDebugDismissed] = useState(false)
   const wasBusy = useRef(false)
   const session = snapshot.session
   const lastOutcome = snapshot.history[snapshot.history.length - 1]?.outcome
@@ -218,6 +227,7 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
       wasBusy.current = true
       setSummaryVisible(false)
       setCompactDoneVisible(false)
+      setDebugDismissed(false)
       return
     }
     if (!wasBusy.current) return
@@ -237,6 +247,8 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
       if (compactTimer !== undefined) clearTimeout(compactTimer)
     }
   }, [isBusy, density, showCompletionCheck, compactCompletedOk])
+
+  if (!activePlacement) return null
 
   const showSummary = !isBusy && summaryVisible && session !== null && session.count > 0
 
@@ -307,32 +319,45 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
   }
 
   if (density === "debug") {
-    if (!hasActive && !hasTasks && !showSummary) return null
+    if ((!hasActive && !hasTasks && !showSummary) || debugDismissed) return null
     const flow = buildFlow(snapshot, now)
     const flowStart = flow[0]?.startedAt ?? now
     return (
-      <div className="pointer-events-none absolute inset-x-0 top-full z-20">
-        <div className="pointer-events-auto mx-4 max-h-[50vh] overflow-auto rounded-b-lg border border-t-0 border-border/40 bg-background/95 p-2 font-mono text-[11px] leading-relaxed shadow-lg backdrop-blur md:mx-6">
-          <div className="mb-1 flex items-center justify-between gap-3 border-b border-border/30 pb-1 text-muted-foreground">
+      <div
+        data-network-debug-panel=""
+        className="pointer-events-none absolute inset-x-0 top-full z-20 px-3 pt-1.5 md:px-6"
+      >
+        <div className="pointer-events-auto mx-auto max-h-[45vh] w-full max-w-xl overflow-auto rounded-xl border border-border/50 bg-background/95 p-2.5 font-mono text-[11px] leading-relaxed shadow-lg backdrop-blur-md">
+          <div className="mb-1 flex items-center justify-between gap-2 border-b border-border/30 pb-1 text-muted-foreground">
             <span className="shrink-0 font-medium">{t("debug.title")}</span>
-            <span className="truncate tabular-nums">
-              {hasActive
-                ? t("debug.active", { count: snapshot.active.length })
-                : session && session.count > 0
-                  ? t("summary", {
-                      count: session.count,
-                      total: formatDuration(session.totalMs),
-                      slowest: resolveActivityLabel(
-                        t,
-                        translateExternal,
-                        locale,
-                        session.slowestLabel,
-                        session.slowestCategory ?? "other"
-                      ),
-                      duration: formatDuration(session.slowestMs),
-                    })
-                  : null}
-            </span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate tabular-nums">
+                {hasActive
+                  ? t("debug.active", { count: snapshot.active.length })
+                  : session && session.count > 0
+                    ? t("summary", {
+                        count: session.count,
+                        total: formatDuration(session.totalMs),
+                        slowest: resolveActivityLabel(
+                          t,
+                          translateExternal,
+                          locale,
+                          session.slowestLabel,
+                          session.slowestCategory ?? "other"
+                        ),
+                        duration: formatDuration(session.slowestMs),
+                      })
+                    : null}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDebugDismissed(true)}
+                aria-label="Close"
+                className="inline-flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
           </div>
           {hasTasks && (
             <div className="mb-1 flex flex-col gap-0.5 border-b border-border/30 pb-1">
@@ -349,7 +374,7 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
                 key={row.id}
                 className="flex items-baseline gap-2 border-b border-border/10 py-0.5 last:border-0"
               >
-                <span className="w-12 shrink-0 text-right text-muted-foreground/60 tabular-nums">
+                <span className="w-10 shrink-0 text-right text-muted-foreground/60 tabular-nums">
                   {formatOffset(row.startedAt - flowStart)}
                 </span>
                 <span
@@ -360,12 +385,12 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
                 >
                   {resolveActivityLabel(t, translateExternal, locale, row.label, row.category)}
                 </span>
-                <span className="w-14 shrink-0 text-right text-foreground/70 tabular-nums">
+                <span className="w-12 shrink-0 text-right text-foreground/70 tabular-nums">
                   {formatDuration(row.durationMs)}
                 </span>
                 <span
                   className={cn(
-                    "w-14 shrink-0 text-right",
+                    "w-11 shrink-0 text-right",
                     row.outcome ? STATUS_CLASS[row.outcome] : "text-muted-foreground"
                   )}
                 >
@@ -385,8 +410,11 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
   const hidden = snapshot.active.length - visible.length
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-full z-20 h-0">
-      <div className="absolute inset-x-0 top-0 flex h-5 items-center gap-2 overflow-hidden border-b border-border/20 bg-background/50 px-4 text-[11px] leading-none text-muted-foreground backdrop-blur-[2px] md:px-6">
+    <div
+      data-network-detailed-bar=""
+      className="pointer-events-none absolute inset-x-0 top-full z-20 h-0"
+    >
+      <div className="absolute inset-x-0 top-0 flex h-5 items-center gap-2 overflow-hidden border-b border-border/20 bg-background/70 px-4 text-[11px] leading-none text-muted-foreground backdrop-blur-sm md:px-6">
         {hasActive || hasTasks ? (
           <>
             <Loader2 className="size-3 shrink-0 animate-spin" />

@@ -19,7 +19,12 @@ import org.json.JSONObject
  */
 interface WidgetsController {
     fun declarations(): List<NativeWidgetDeclaration>
-    fun update(widgetIds: List<String>, snapshot: JSONObject, settings: JSONObject?)
+    fun update(
+        widgetIds: List<String>,
+        snapshot: JSONObject,
+        settings: JSONObject?,
+        snapshotGroup: String? = null,
+    )
     fun updateSettings(widgetIds: List<String>, settings: JSONObject)
     fun clear(widgetIds: List<String>?)
     fun refresh(widgetIds: List<String>?)
@@ -49,11 +54,12 @@ class AndroidWidgetsController(
         widgetIds: List<String>,
         snapshot: JSONObject,
         settings: JSONObject?,
+        snapshotGroup: String?,
     ) {
         val targets = resolveIds(widgetIds)
         val now = System.currentTimeMillis()
         for (widgetId in targets) {
-            store.writeSnapshot(widgetId, snapshot, now)
+            store.writeSnapshot(widgetId, snapshot, now, snapshotGroup)
             if (settings != null) store.writeSettings(widgetId, settings)
         }
         refresh(targets)

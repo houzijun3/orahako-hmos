@@ -217,15 +217,28 @@ export const YSU_BACKGROUND_WORKER_SCRIPT = `(function () {
 
   globalThis.__orahakoBackgroundTask = async function (ctx, payload) {
     var castgc = String((payload && payload.authToken) || '').trim();
+    var nowIso = new Date().toISOString();
     var serverConfig = payload && payload.serverConfig;
-    if (!castgc || !serverConfig) return 'skipped';
+    if (!castgc || !serverConfig) {
+      await ctx.state.setDiagnostics({
+        lastRunAt: nowIso,
+        skippedReason: !castgc ? 'missing_castgc' : 'missing_server_config'
+      });
+      return 'skipped';
+    }
 
     var providerId = String(payload.providerId || 'ysu');
     var accountHash = String(payload.accountHash || '');
     var checkGrades = payload.checkGrades !== false;
     var checkExams = payload.checkExams !== false;
     var notifyNetworkError = payload.notifyNetworkError === true;
-    if (!checkGrades && !checkExams) return 'skipped';
+    if (!checkGrades && !checkExams) {
+      await ctx.state.setDiagnostics({
+        lastRunAt: nowIso,
+        skippedReason: 'no_channels_enabled'
+      });
+      return 'skipped';
+    }
 
     var identity = providerId + ':' + accountHash;
     var prevIdentity = await ctx.storage.getItem('identity');
@@ -242,9 +255,7 @@ export const YSU_BACKGROUND_WORKER_SCRIPT = `(function () {
       await ctx.storage.setItem('castgc', castgc);
       await ctx.storage.setItem('session_expired', '0');
     }
-    if ((await ctx.storage.getItem('session_expired')) === '1') {
-      return 'skipped';
-    }
+    var alreadyNotifiedExpired = (await ctx.storage.getItem('session_expired')) === '1';
 
     var channels = [
       { id: 'orahako_grades', name: '成绩通知', description: '新成绩发布或成绩变更提醒', importance: 'high', sound: true, vibration: true, lockscreenVisibility: 'public' },
@@ -263,6 +274,16 @@ export const YSU_BACKGROUND_WORKER_SCRIPT = `(function () {
     var cerHostMatch = /^https?:\\/\\/([^\\/:?#]+)/i.exec(cerBase);
     if (cerHostMatch) {
       jar.set('CASTGC', castgc, cerHostMatch[1], '/authserver');
+    }
+    var mfaFp = payload && payload.mfaFingerprint;
+    var hasMfaFingerprint = Boolean(mfaFp && mfaFp.value);
+    if (hasMfaFingerprint) {
+      jar.set(
+        String(mfaFp.name || 'MULTIFACTOR_BROWSER_FINGERPRINT'),
+        String(mfaFp.value),
+        String(mfaFp.domain || (cerHostMatch ? cerHostMatch[1] : '')),
+        String(mfaFp.path || '/')
+      );
     }
 
     async function httpReq(url, opts) {
@@ -298,18 +319,27 @@ export const YSU_BACKGROUND_WORKER_SCRIPT = `(function () {
         });
         if (resp.status >= 300 && resp.status < 400 && resp.headers && resp.headers.location) {
           var nextUrl = resolveUrl(currentUrl, resp.headers.location);
-          if (nextUrl.indexOf('/authserver/login') >= 0 && hop > 0) return false;
+          if (nextUrl.indexOf('/authserver/login') >= 0 && hop > 0) {
+            return { ok: false, reason: 'hop ' + hop + ' redirect to login: ' + nextUrl };
+          }
           currentUrl = nextUrl;
           continue;
         }
         if (resp.status >= 200 && resp.status < 300) {
-          if (LOGIN_MARKER.test(resp.body || '')) return false;
-          return currentUrl.indexOf(jwxtBase) === 0;
+          if (LOGIN_MARKER.test(resp.body || '')) {
+            return { ok: false, reason: 'hop ' + hop + ' login html at ' + currentUrl };
+          }
+          if (currentUrl.indexOf(jwxtBase) === 0) {
+            return { ok: true };
+          }
+          return { ok: false, reason: 'hop ' + hop + ' unexpected final url: ' + currentUrl };
         }
-        if (resp.status === 401 || resp.status === 403) return false;
+        if (resp.status === 401 || resp.status === 403) {
+          return { ok: false, reason: 'hop ' + hop + ' HTTP ' + resp.status + ' at ' + currentUrl };
+        }
         throw new Error('Unexpected CAS/JWXT HTTP ' + resp.status);
       }
-      return false;
+      return { ok: false, reason: 'too many redirects (10 hops) last=' + currentUrl };
     }
 
     async function fetchWeu(appId) {
@@ -368,23 +398,34 @@ export const YSU_BACKGROUND_WORKER_SCRIPT = `(function () {
       throw new Error('EMAP missing rows for ' + (dataKey || cleanPath));
     }
 
-    var nowIso = new Date().toISOString();
+    nowIso = new Date().toISOString();
     try {
-      var ok = await establishSession();
-      if (!ok) {
-        console.warn('YSU background session expired');
+      var sessionResult = await establishSession();
+      if (!sessionResult.ok) {
+        console.warn('YSU background session expired:', sessionResult.reason);
         await ctx.storage.setItem('session_expired', '1');
         await ctx.storage.setItem('failures', '0');
-        await ctx.notifications.post({
-          channelId: 'orahako_auth',
-          title: '教务登录已过期',
-          body: '请打开酸橙盒重新登录以恢复成绩与考试提醒',
-          deepLink: 'orahako://settings',
-          priority: 'default',
-          category: 'status'
+        if (!alreadyNotifiedExpired) {
+          await ctx.notifications.post({
+            channelId: 'orahako_auth',
+            title: '教务登录已过期',
+            body: '请打开酸橙盒重新登录以恢复成绩与考试提醒',
+            deepLink: 'orahako://settings',
+            priority: 'default',
+            category: 'status'
+          });
+        }
+        await ctx.state.setDiagnostics({
+          lastRunAt: nowIso,
+          sessionExpired: true,
+          sessionExpiredReason: sessionResult.reason,
+          hasMfaFingerprint: hasMfaFingerprint,
+          failures: 0
         });
-        await ctx.state.setDiagnostics({ lastRunAt: nowIso, sessionExpired: true, failures: 0 });
         return 'success';
+      }
+      if (alreadyNotifiedExpired) {
+        await ctx.storage.setItem('session_expired', '0');
       }
 
       var gradeCount = 0;
@@ -493,15 +534,22 @@ export const YSU_BACKGROUND_WORKER_SCRIPT = `(function () {
         console.warn('YSU background session expired:', err.message);
         await ctx.storage.setItem('session_expired', '1');
         await ctx.storage.setItem('failures', '0');
-        await ctx.notifications.post({
-          channelId: 'orahako_auth',
-          title: '教务登录已过期',
-          body: '请打开酸橙盒重新登录以恢复成绩与考试提醒',
-          deepLink: 'orahako://settings',
-          priority: 'default',
-          category: 'status'
+        if (!alreadyNotifiedExpired) {
+          await ctx.notifications.post({
+            channelId: 'orahako_auth',
+            title: '教务登录已过期',
+            body: '请打开酸橙盒重新登录以恢复成绩与考试提醒',
+            deepLink: 'orahako://settings',
+            priority: 'default',
+            category: 'status'
+          });
+        }
+        await ctx.state.setDiagnostics({
+          lastRunAt: nowIso,
+          sessionExpired: true,
+          sessionExpiredReason: err.message || 'SESSION_EXPIRED',
+          failures: 0
         });
-        await ctx.state.setDiagnostics({ lastRunAt: nowIso, sessionExpired: true, failures: 0 });
         return 'success';
       }
       var failures = Number((await ctx.storage.getItem('failures')) || '0') + 1;

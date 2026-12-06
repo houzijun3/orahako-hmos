@@ -3,6 +3,8 @@ package me.uwen.orahako.nativebridge.capabilities
 import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -10,10 +12,13 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import me.uwen.orahako.nativebridge.NativeCapability
 import me.uwen.orahako.nativebridge.NativeCapabilityBinding
 import me.uwen.orahako.nativebridge.NativeCapabilityHost
+import me.uwen.orahako.nativebridge.NativeCapabilityReconciler
 import me.uwen.orahako.nativebridge.NativeInvokeResult
+import me.uwen.orahako.nativebridge.readPackageInfo
 import me.uwen.orahako.nativebridge.requiredString
 import java.io.File
 import java.io.FileOutputStream
@@ -41,15 +46,33 @@ internal fun sha256Hex(bytes: ByteArray): String =
     MessageDigest.getInstance(SHA256_ALGORITHM).digest(bytes).toHexDigits()
 
 /**
+ * Cached update APKs that can never be installed over [installedVersionCode]:
+ * unparseable archives and archives that are not strictly newer.
+ */
+internal fun staleUpdateApks(
+    files: List<File>,
+    installedVersionCode: Long,
+    archiveVersionCode: (File) -> Long?,
+): List<File> = files.filter { file ->
+    if (!file.extension.equals("apk", ignoreCase = true)) return@filter false
+    val versionCode = archiveVersionCode(file)
+    versionCode == null || versionCode <= installedVersionCode
+}
+
+/**
  * APK cache management, installer hand-off and gallery export.
  *
  * Filesystem locations are composition choices (`apkDirectory`,
  * `galleryDirectory`) rather than hardcoded app paths.
+ *
+ * Reconciliation (after `MY_PACKAGE_REPLACED`, boot and clock changes) deletes
+ * cached APKs that are not newer than the running app, so an installed update
+ * does not keep occupying external storage until the next download.
  */
 class FilesCapability(
     private val host: NativeCapabilityHost,
     override val config: Map<String, Any?>,
-) : NativeCapability {
+) : NativeCapability, NativeCapabilityReconciler {
 
     override val id: String = ID
     override val version: Int = 1
@@ -66,6 +89,27 @@ class FilesCapability(
     private val fileNamePrefix: String = config.requiredString("fileNamePrefix")
 
     override fun bind(): NativeCapabilityBinding = Binding()
+
+    override fun reconcile() {
+        val parent = host.context.externalCacheDir ?: return
+        val files = File(parent, apkDirectory).listFiles()?.toList().orEmpty()
+        if (files.isEmpty()) return
+        val packageManager = host.context.packageManager
+        val installed = PackageInfoCompat.getLongVersionCode(
+            readPackageInfo(host.context, host.context.packageName)
+        )
+        staleUpdateApks(files, installed) { file ->
+            packageManager.archiveInfo(file)?.let(PackageInfoCompat::getLongVersionCode)
+        }.forEach { it.delete() }
+    }
+
+    private fun PackageManager.archiveInfo(file: File): PackageInfo? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getPackageArchiveInfo(file.absolutePath, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            getPackageArchiveInfo(file.absolutePath, 0)
+        }
 
     private inner class Binding : NativeCapabilityBinding {
         override fun invoke(

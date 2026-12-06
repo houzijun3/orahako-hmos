@@ -46,8 +46,7 @@ function Invoke-Checked([string]$Executable, [string[]]$Arguments, [string]$Name
 $previousLocation = Get-Location
 try {
   Set-Location -LiteralPath $repoRoot
-  if ((& node --version) -notmatch '^v26\.') { throw 'Use Node 26 from E:/CodexCache/tools for Web builds.' }
-  if ([IO.Path]::GetFullPath($BuildDirectory) -match '^[Cc]:') { throw 'The build directory must not be on C:.' }
+  if ((& node --version) -notmatch '^v26\.') { throw 'Use Node 26 for Web builds.' }
   if (!(Test-Path (Join-Path $hvigorRoot 'bin/hvigorw.js'))) { throw 'Supply a HarmonyOS command-line-tools or DevEco Studio directory.' }
   if ($InstallDependencies) {
     Invoke-Checked 'npm.cmd' @('install', '--prefix', 'harmony/.tools/web', '--ignore-scripts', '--no-audit', '--no-fund', 'pnpm@12.26.0') 'pnpm-install'

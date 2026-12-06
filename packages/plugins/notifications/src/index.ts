@@ -9,6 +9,8 @@ import {
   type AcademicPollingControllerOptions,
   type ComputedPollingPlan,
   type EvaluatedNotificationChannel,
+  type NativePollingInspection,
+  type PollingSyncDiagnostic,
 } from "./controller"
 import { NotificationDebugPanel } from "./debug-panel"
 import {
@@ -41,9 +43,11 @@ export {
   type AcademicPollingControllerOptions,
   type ComputedPollingPlan,
   type EvaluatedNotificationChannel,
+  type NativePollingInspection,
   type NotificationsDictionary,
   type NotificationSettingsState,
   type NotificationSettingsStoreInstance,
+  type PollingSyncDiagnostic,
 }
 
 export const notificationsPlugin = definePlugin({
@@ -142,10 +146,17 @@ export const notificationsPlugin = definePlugin({
             isNative: () => native.isNative,
             checkPermission: () => controller.checkNotificationPermission(),
             requestPermission: () => controller.requestNotificationPermission(),
+            checkBatteryOptimization: () => controller.checkBatteryOptimization(),
+            checkExactAlarmPermission: () => controller.checkExactAlarmPermission(),
+            hasAuthToken: () => controller.hasAuthToken(),
+            getSyncDiagnostic: () => controller.getSyncDiagnostic(),
             startPolling: () => controller.start(),
             stopPolling: () => controller.stop(),
             checkNow: () => controller.checkNow(),
+            forceResync: () => controller.forceResync(),
+            sendTestNotification: () => controller.sendTestNotification(),
             inspectPolling: () => controller.inspect(),
+            inspectSystemChannels: () => controller.inspectSystemChannels(),
           }),
         },
         NotificationDebugPanel

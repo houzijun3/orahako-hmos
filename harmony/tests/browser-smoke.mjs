@@ -3,6 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { chromium } from "../.tools/web/node_modules/playwright/index.mjs"
+import { zipSync, strToU8 } from "fflate"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const nativeSource = fs.readFileSync(
@@ -12,12 +13,11 @@ const nativeSource = fs.readFileSync(
 const csp = nativeSource.match(/headerKey: 'Content-Security-Policy', headerValue: "([^"]+)"/)[1]
 const executablePath =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?? chromium.executablePath()
-assert(process.env.TEMP && !/^[cC]:/.test(process.env.TEMP), "Use a non-C temporary directory")
-assert(process.env.PLAYWRIGHT_BROWSERS_PATH && !/^[cC]:/.test(executablePath), "Use a non-C Chromium installation")
 const browser = await chromium.launch({ executablePath, headless: true })
 const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 412, height: 915 } })
 const errors = []
 const requests = []
+const httpUrls = []
 const nativeCapabilitiesInvoked = []
 const secure = new Map()
 const capabilities = [
@@ -29,7 +29,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
   if (service === "app") {
-    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.5", versionCode: 6 }
+    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.6", versionCode: 7 }
     if (method === "getEnvironmentInfo") return {
       collectedAt: "2026-12-04T12:00:00.000Z",
       sections: [
@@ -71,7 +71,8 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
     return null
   }
   if (service === "http") {
-    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.6", versionCode: 7, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.6-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.6", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.6/orahako-0.1.6-unsigned.hap" })).toString("base64") }
+    httpUrls.push(payload.url)
+    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.7", versionCode: 8, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.7-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.7", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.7/orahako-0.1.7-unsigned.hap" })).toString("base64") }
     return {
       status: 200,
       url: payload.url,
@@ -150,6 +151,8 @@ try {
   await page.getByRole("button", { name: "开源鸣谢", exact: true }).waitFor()
   assert.equal(await page.locator('a[href="https://github.com/houzijun3/orahako-hmos"]').count(), 1)
   assert.equal(requests.includes("app/getInfo"), false, "No update check before a manual click")
+  assert(!requests.includes("native/getSupportedAbis"), "No Android ABI query on Harmony")
+  assert(!httpUrls.some(url => url.includes("harmony-updates/latest.json") || url.includes("/api/version")), "No startup update request before a manual click")
   await page.getByRole("button", { name: "检查更新", exact: true }).click()
   await page.getByRole("button", { name: "保存 HAP", exact: true }).waitFor()
   await page.getByRole("button", { name: "保存 HAP", exact: true }).click()
@@ -251,6 +254,46 @@ try {
   await setSystemLanguage("zh-CN")
   await page.getByText("自动", { exact: true }).click()
   await waitForBoot()
+  // A scoped task keeps the real activity panel visible without contacting a school.
+  // This ZIP exists only in the browser fixture and is never bundled with the app.
+  const probeManifest = { id: "org.example.network-panel-probe", name: "Network panel probe", version: "1.0.0", apiVersion: 1, kind: "feature", entry: "index.js", platforms: ["harmony"], inject: ["http", "ui"], providerIndependent: true }
+  const probeCode = `import { definePlugin } from "@orahako/sdk";
+    import { createElement } from "react";
+    export default definePlugin({ manifest: ${JSON.stringify(probeManifest)}, inject: ["http", "ui"],
+      apply(ctx) {
+        let task;
+        ctx.effect(() => () => task?.cancel());
+        ctx.ui.registerPage({ id: "index", route: "network-panel-probe", requiresProvider: false,
+          inject: () => ({ start: () => { task?.cancel(); task = ctx.http.activity.beginTask({ label: "Network panel probe", total: 1 }) } })
+        }, ({ start }) => createElement("button", { onClick: start }, "Start network probe"));
+      } });`
+  await page.goto("https://orahako.local/?route=plugins")
+  await page.locator('input[type="file"]').setInputFiles({ name: "network-panel-probe.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({ "manifest.json": strToU8(JSON.stringify(probeManifest)), "index.js": strToU8(probeCode) })) })
+  await page.getByText("Network panel probe", { exact: true }).first().waitFor()
+  await waitForBoot()
+  for (const [label, selector] of [["调试", "[data-network-debug-panel]"], ["详细", "[data-network-detailed-bar]"]]) {
+    for (const width of [360, 412, 1366]) for (const dark of [false, true]) {
+      await page.setViewportSize({ width, height: 915 })
+      await page.goto("https://orahako.local/?route=settings-category&category=network-activity")
+      await page.locator('[data-slot="toggle-group-item"]').filter({ hasText: new RegExp(`^${label}$`) }).click()
+      await page.goto("https://orahako.local/?route=network-panel-probe")
+      await waitForBoot()
+      await page.getByRole("button", { name: "Start network probe", exact: true }).click()
+      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), dark)
+      const panel = page.locator(selector)
+      await panel.waitFor({ state: "attached" })
+      await panel.locator(":scope > div").first().waitFor()
+      assert(await panel.evaluate(node => {
+        const header = node.closest("[data-shell-header]")
+        const bounds = node.getBoundingClientRect()
+        const headerBounds = header?.getBoundingClientRect()
+        return Boolean(headerBounds) && bounds.left >= -1 && bounds.right <= innerWidth + 1 && Math.abs(bounds.left - headerBounds.left) <= 2 && Math.abs(bounds.right - headerBounds.right) <= 2 && bounds.top >= headerBounds.bottom - 2
+      }), "Network panel spans the content width below the header")
+      await page.screenshot({ path: path.join(root, `harmony/test-results/network-${label}-${width}-${dark}.png`) })
+    }
+  }
+  await page.goto("https://orahako.local/?route=settings-category&category=network-activity")
+  await page.locator('[data-slot="toggle-group-item"]').filter({ hasText: /^简洁$/ }).click()
   await page.goto("https://orahako.local/?route=plugins")
   await page.locator('input[type="file"]').waitFor({ state: "attached" })
   await waitForBoot()
@@ -284,6 +327,7 @@ try {
     systemLanguageAndManualPreferencePersistence: "pass",
     narrowEnglishAppearanceLayout: "pass (360/412/1366 px; light/dark)",
     androidOtaNotInvoked: "pass",
+    networkPanelsBelowHeader: "pass (360/412/1366 px; detailed/debug; light/dark)",
     offlineStartup: "pass",
     onboarding: "pass",
     loginScreenAfterReload: "pass",

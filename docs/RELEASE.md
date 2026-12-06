@@ -7,11 +7,15 @@
   - `beta`（预览版）：`-beta.*` / `-rc.*`，如 `0.16.0-beta.1`、`0.16.0-rc.1`
   - `canary`（金丝雀）：`-alpha.*` / `-canary.*` 等其他预发布后缀，如 `0.16.0-canary.1`、`0.16.0-alpha.1`
 - **APK versionName**（`android/app/build.gradle`）：独立 SemVer，如 `1.6.0`。
-- **APK versionCode**：`major*1000000 + minor*10000 + patch*100 + stageCode`
+- **APK 基础版本码**：`major*1000000 + minor*10000 + patch*100 + stageCode`
   - stable：`99`
   - alpha N：`1..19`
   - beta N：`20 + N`（`21..49`）
   - rc N：`50 + N`（`51..98`）
+- **APK versionCode**：基础版本码乘以 `10` 后按产物加 ABI 偏移，保证下一版本的所有产物都高于前一版本的任意 ABI 产物：
+  - universal：`base * 10`（旧客户端兼容包）
+  - armeabi-v7a：`base * 10 + 1`
+  - arm64-v8a：`base * 10 + 2`
 
 ## 更新说明模板
 
@@ -47,18 +51,11 @@
 2. 运行 `pnpm run typecheck`。
 3. 运行 `./scripts/release.sh`：预检（stable 必须来自 `main`、工作区干净、提交已推送、tag 不存在）→ 创建草稿 → 编辑 notes → 发布。
 4. 用 `gh run watch` 等待 `.github/workflows/release.yml` 完成。
-5. 用 `gh release view` 确认 `dist.zip` 与 `app-release-*.apk` 已上传，且 `/api/version` 已同步最新通道元数据。
-6. 发布后修改 notes 时，重新运行 `release.yml` 以同步 `/api/version`；草稿阶段的编辑不会触发构建。
+5. 用 `gh release view` 确认 `dist.zip`、`app-release-*-universal.apk`、`app-release-*-arm64-v8a.apk` 与 `app-release-*-armeabi-v7a.apk` 已上传，且 `/api/version` 已同步最新通道元数据。
+6. 发布后修改 notes 时，仅重跑原 Release Actions 的 `sync-version` job（`gh run rerun <run-id> --job <job-id>`），不要重跑整个 workflow；草稿阶段的编辑不会触发构建。
 
-GitHub Release 始终保存不可变构建产物（`dist.zip`、`app-release-*.apk`）作为权威归档；当配置了与 `plugin-registry` 同名的 Cloudflare R2 凭证（`R2_ENDPOINT`、`R2_BUCKET`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`，公开域名由 `vars.DISTRIBUTION_BASE_URL` 控制，默认 `https://orahako-cdn.uwen.me`）时，`release.yml` 会将产物同步上传至 `releases/<channel>/<tag>/`（不可变长缓存），并在 `/api/version` 切换完成后自动清理同通道更早的旧版本（每个通道保留最近 2 个 tag）；未配置 R2 凭证时自动回退至 GitHub Release 下载地址。
+## 产物分发与校验
 
-OTA 更新清单由 EdgeOne `/api/version`（`STATS_KV` 按 `stable` / `beta` / `canary` 通道独立存储，写入由 `RELEASE_TOKEN` 鉴权）实时合成，与 `scripts/deploy-website.sh` 静态部署解耦。
-
-## 产物校验和
-
-`/api/version` 中的每个通道条目必须同时携带两个 SHA-256（小写十六进制）：
-
-- `webChecksum`：`dist.zip` 的 SHA-256，客户端传给 `native.ota@1` 的 `download` 方法校验。
-- `apkChecksum`：签名 APK 的 SHA-256，原生 `native.files.downloadApk` 下载完成后校验，不匹配会删除文件并拒绝安装。
-
-两者由 `release.yml` 在 APK 签名完成后计算，随 `sync-version` 写入通道元数据；Edge Function 对缺失、格式错误或与下载 URL 不成对的校验和直接返回 `400`。不要手工构造 manifest，否则会 fail-closed。
+- **不可变归档与镜像**：GitHub Release 始终保存 `dist.zip`、universal APK 与两个 ABI split APK（`arm64-v8a`、`armeabi-v7a`）。若配置了 Cloudflare R2 凭证（`R2_ENDPOINT`、`R2_BUCKET`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`，公开域名由 `vars.DISTRIBUTION_BASE_URL` 控制，默认 `https://orahako-cdn.uwen.me`），`release.yml` 会将产物同步至 `releases/<channel>/<tag>/`，并在元数据切换后按通道保留最近 2 个 tag；未配置时回退至 GitHub Release 下载地址。
+- **通道元数据**：EdgeOne `/api/version` 从 `STATS_KV` 按 `stable` / `beta` / `canary` 合成更新清单（写入由 `RELEASE_TOKEN` 鉴权），与 `scripts/deploy-website.sh` 静态部署解耦。为兼容旧版客户端，legacy 字段 `apkVersionCode`、`apkDownloadUrl`、`apkChecksum` 必须始终指向 universal APK。
+- **SHA-256 校验**：`release.yml` 在签名完成后自动计算 `webChecksum`、`apkChecksum` 及 `apkVariants["arm64-v8a" | "armeabi-v7a"].checksum` 并写入 `/api/version`（要求 split 版本码偏移分别为 `+2` 与 `+1`），由 CI 统一生成，勿手工拼接。

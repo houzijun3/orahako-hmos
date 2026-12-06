@@ -48,11 +48,10 @@ powershell -ExecutionPolicy Bypass -File ../deveco.ps1 -Action Prepare
 
 首次使用 IDE 的 Run 按钮还需在 Signing Configs 配置自己的自动签名。
 推荐以上 Run 命令，它会重建 Web、签名并直接使用 hdc，确保界面源码与 HAP 一致。
-源码与 HAP 位于 E 盘工作区，构建缓存、依赖下载和临时文件统一使用 `E:/CodexCache`。
-上述入口会先加载 `toolchain/environment.ps1`，并为新启动的 DevEco 指定 E 盘 system/log
-目录；已有 IDE 进程不会自动继承新环境，需关闭后通过脚本重新打开。
-Web 使用 Node 26，原生编译保持 DevEco 配套 Node/JBR。现有签名配置只按绝对路径读取，
-不会复制进公开源码。直接运行独立构建命令前也应先加载该环境脚本，不能回退 C 盘。
+构建缓存默认遵循工具设置；需要自定义时，在启动前为当前进程设置
+`ORAHAKO_CACHE_ROOT`。入口通过 `toolchain/environment.ps1` 应用该可选目录，
+已有 IDE 进程需要重新启动才能继承环境。Web 使用 Node 26，原生编译保持 DevEco
+配套 Node/JBR。签名配置仅从本地读取，不复制进公开源码。
 
 ## 签名配置与版本边界
 

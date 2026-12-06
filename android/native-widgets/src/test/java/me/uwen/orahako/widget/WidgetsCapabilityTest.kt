@@ -15,6 +15,7 @@ class WidgetsCapabilityTest {
             val widgetIds: List<String>,
             val snapshot: JSONObject,
             val settings: JSONObject?,
+            val snapshotGroup: String?,
         )
 
         private val widgetDeclarations = mutableListOf(
@@ -32,9 +33,14 @@ class WidgetsCapabilityTest {
 
         override fun declarations(): List<NativeWidgetDeclaration> = widgetDeclarations
 
-        override fun update(widgetIds: List<String>, snapshot: JSONObject, settings: JSONObject?) {
+        override fun update(
+            widgetIds: List<String>,
+            snapshot: JSONObject,
+            settings: JSONObject?,
+            snapshotGroup: String?,
+        ) {
             requireDeclared(widgetIds)
-            updates.add(Update(widgetIds, snapshot, settings))
+            updates.add(Update(widgetIds, snapshot, settings, snapshotGroup))
         }
 
         override fun updateSettings(widgetIds: List<String>, settings: JSONObject) {
@@ -110,6 +116,7 @@ class WidgetsCapabilityTest {
                 "widget" to "community.clock",
                 "snapshot" to mapOf("lines" to listOf("A", "B")),
                 "settings" to mapOf("refreshMinutes" to 5),
+                "snapshotGroup" to "community.schedule",
             ),
         )
 
@@ -119,6 +126,7 @@ class WidgetsCapabilityTest {
         assertEquals(listOf("community.clock"), update.widgetIds)
         assertEquals(2, update.snapshot.getJSONArray("lines").length())
         assertEquals(5, update.settings?.getInt("refreshMinutes"))
+        assertEquals("community.schedule", update.snapshotGroup)
     }
 
     @Test
@@ -194,6 +202,18 @@ class WidgetsCapabilityTest {
         assertEquals(
             "'snapshot' must be an object",
             invoke(controller, "update", mapOf("widget" to "clock", "snapshot" to "text")).error,
+        )
+        assertEquals(
+            "'snapshotGroup' must be a string",
+            invoke(
+                controller,
+                "update",
+                mapOf(
+                    "widget" to "clock",
+                    "snapshot" to mapOf("a" to 1),
+                    "snapshotGroup" to 1,
+                ),
+            ).error,
         )
         assertEquals("Missing 'settings'", invoke(controller, "settings").error)
     }

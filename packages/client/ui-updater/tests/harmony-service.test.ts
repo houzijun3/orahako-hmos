@@ -17,10 +17,12 @@ describe("Harmony update service boundary", () => {
     }
     vi.stubGlobal("__orahakoHarmony", host)
     const fetcher = vi.fn()
+    const getSupportedAbis = vi.fn(async () => ["arm64-v8a"])
     vi.stubGlobal("fetch", fetcher)
     const service = new ConfiguredUpdateService({
       currentVersion: "0.15.0-canary.14",
       manifestUrl: "https://example.test/version",
+      getSupportedAbis,
     })
     try {
       expect(await service.checkForUpdate()).toEqual(EMPTY_UPDATE)
@@ -34,6 +36,7 @@ describe("Harmony update service boundary", () => {
       await service.clearApkCache()
       expect(call).not.toHaveBeenCalled()
       expect(fetcher).not.toHaveBeenCalled()
+      expect(getSupportedAbis).not.toHaveBeenCalled()
     } finally {
       service.dispose()
     }

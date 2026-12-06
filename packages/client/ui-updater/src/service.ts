@@ -5,12 +5,14 @@ import {
   isCapacitor,
   getPlatform,
   platformFetch,
+  NativeCompanion,
   onNativeCapabilityEvent,
   type PluginKeyValueStorage,
   type PluginNativeService,
 } from "@orahako/sdk"
 import type {
   PluginUpdateService,
+  UpdateApkVariant,
   UpdateChannel,
   UpdateCheckOptions,
   UpdateInfo,
@@ -47,6 +49,8 @@ export interface ConfiguredUpdateOptions {
   readonly checkCooldownStorageKey?: string
   readonly storage?: PluginKeyValueStorage
   readonly native?: Pick<PluginNativeService, "isNative" | "capabilities">
+  /** Android ABI priority list; failures retain compatibility with older shells. */
+  readonly getSupportedAbis?: () => Promise<readonly string[]>
   readonly now?: () => number
 }
 
@@ -66,7 +70,7 @@ const CHANNEL_RANK: Readonly<Record<UpdateChannel, number>> = {
   canary: 2,
 }
 
-function getVersionChannel(version: string): UpdateChannel {
+export function getVersionChannel(version: string): UpdateChannel {
   const pre = prerelease(version)
   if (!pre || pre.length === 0) return "stable"
   const tag = String(pre[0]).toLowerCase()
@@ -99,6 +103,7 @@ function toTopLevelEntry(data: UpdateManifest): UpdateManifestEntry {
     ...(data.apkVersionCode !== undefined ? { apkVersionCode: data.apkVersionCode } : {}),
     ...(data.apkDownloadUrl !== undefined ? { apkDownloadUrl: data.apkDownloadUrl } : {}),
     ...(data.apkChecksum !== undefined ? { apkChecksum: data.apkChecksum } : {}),
+    ...(data.apkVariants !== undefined ? { apkVariants: data.apkVariants } : {}),
     ...(data.minApkVersionCode !== undefined ? { minApkVersionCode: data.minApkVersionCode } : {}),
     ...(data.body !== undefined ? { body: data.body } : {}),
   }
@@ -131,6 +136,73 @@ function getHighestVersionCandidate(
   return sorted[sorted.length - 1]
 }
 
+function isSha256(value: string): boolean {
+  return /^[0-9a-f]{64}$/.test(value)
+}
+
+function readUniversalApk(candidate: UpdateCandidate): UpdateApkVariant | null {
+  const hasMetadata =
+    candidate.apkVersionCode !== undefined ||
+    candidate.apkDownloadUrl !== undefined ||
+    candidate.apkChecksum !== undefined
+  if (!hasMetadata) return null
+
+  const versionCode = candidate.apkVersionCode
+  const downloadUrl = candidate.apkDownloadUrl?.trim() ?? ""
+  const checksum = candidate.apkChecksum ?? ""
+  if (
+    typeof versionCode !== "number" ||
+    !Number.isInteger(versionCode) ||
+    versionCode <= 0 ||
+    !downloadUrl ||
+    !isSha256(checksum)
+  ) {
+    throw new Error("Release manifest has incomplete universal APK metadata")
+  }
+  return { versionCode, downloadUrl, checksum }
+}
+
+function resolveApk(
+  candidate: UpdateCandidate,
+  supportedAbis: readonly string[] | null
+): UpdateApkVariant | null {
+  const universal = readUniversalApk(candidate)
+  const variants = candidate.apkVariants
+  if (variants === undefined) return universal
+  if (variants === null || typeof variants !== "object" || Array.isArray(variants)) {
+    throw new Error("Release manifest has invalid APK variant metadata")
+  }
+
+  // Older Android shells do not expose getSupportedAbis. Their existing
+  // updater contract is kept safe by the universal artifact.
+  if (supportedAbis === null) {
+    if (!universal) throw new Error("Release manifest missing universal APK metadata")
+    return universal
+  }
+
+  for (const abi of supportedAbis) {
+    const variant = variants[abi as keyof typeof variants]
+    if (variant === undefined) continue
+    if (
+      variant === null ||
+      typeof variant !== "object" ||
+      !Number.isInteger(variant.versionCode) ||
+      variant.versionCode <= 0 ||
+      !variant.downloadUrl?.trim() ||
+      !isSha256(variant.checksum)
+    ) {
+      throw new Error(`Release manifest has incomplete ${abi} APK metadata`)
+    }
+    return {
+      versionCode: variant.versionCode,
+      downloadUrl: variant.downloadUrl.trim(),
+      checksum: variant.checksum,
+    }
+  }
+
+  throw new Error("No APK variant supports this device ABI")
+}
+
 export class ConfiguredUpdateService implements PluginUpdateService {
   private readonly manifestUrl: string | null
   private readonly currentVersion: string
@@ -140,6 +212,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   private readonly checkCooldownStorageKey: string
   private readonly storage: PluginKeyValueStorage | undefined
   private readonly native: Pick<PluginNativeService, "isNative" | "capabilities"> | undefined
+  private readonly getSupportedAbis: () => Promise<readonly string[]>
   private readonly memory = new Map<string, string>()
   private readonly now: () => number
   private lastDownloadedApkPath: string | null = null
@@ -154,6 +227,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     checkCooldownStorageKey = DEFAULT_CHECK_COOLDOWN_KEY,
     storage,
     native,
+    getSupportedAbis = async () => (await NativeCompanion.getSupportedAbis()).supportedAbis,
     now = () => Date.now(),
   }: ConfiguredUpdateOptions) {
     const trimmedUrl = manifestUrl?.trim() ?? ""
@@ -167,6 +241,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     this.checkCooldownStorageKey = checkCooldownStorageKey
     this.storage = storage
     this.native = native
+    this.getSupportedAbis = getSupportedAbis
     this.now = now
   }
 
@@ -232,7 +307,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
           : Infinity
         const apkCandidate =
           installedBuild < requiredApkCode
-            ? this.getApkUpdateCandidate(candidates, installedBuild)
+            ? await this.getApkUpdateCandidate(candidates, installedBuild)
             : undefined
         if (apkCandidate) {
           version = apkCandidate.webVersion
@@ -391,15 +466,30 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     return Number(installed.build)
   }
 
-  private getApkUpdateCandidate(
+  private async getApkUpdateCandidate(
     candidates: readonly UpdateCandidate[],
     installedBuild: number
-  ): UpdateCandidate | undefined {
+  ): Promise<UpdateCandidate | undefined> {
+    let supportedAbis: readonly string[] | null
+    try {
+      supportedAbis = await this.getSupportedAbis()
+    } catch {
+      supportedAbis = null
+    }
+
     const sorted = candidates
-      .filter(
-        (candidate) =>
-          typeof candidate.apkVersionCode === "number" && candidate.apkVersionCode > installedBuild
-      )
+      .flatMap((candidate) => {
+        const apk = resolveApk(candidate, supportedAbis)
+        if (!apk || apk.versionCode <= installedBuild) return []
+        return [
+          {
+            ...candidate,
+            apkVersionCode: apk.versionCode,
+            apkDownloadUrl: apk.downloadUrl,
+            apkChecksum: apk.checksum,
+          },
+        ]
+      })
       .sort((a, b) => (a.apkVersionCode ?? 0) - (b.apkVersionCode ?? 0))
     return sorted[sorted.length - 1]
   }

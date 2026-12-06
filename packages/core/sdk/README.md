@@ -208,17 +208,7 @@ Shell and page contributions carry a monotonically increasing `generation`.
 Error boundaries use it as their key/reset key, so a plugin that re-registers a
 contribution after a failure gets a clean boundary instead of the old fallback.
 
-The active shell, theme, and startup page are host preferences, not shell-local state. The host
-exposes `packageRuntime.preferenceState` (a `PluginHostPreferenceSnapshot` with optional
-`activeShell` / `activeTheme` / `startupPage`), plus corresponding getters and setters.
-`OrahakoApp` subscribes to that snapshot, so changes made by other plugins apply immediately.
-An unset `startupPage` falls back to `composition.defaults.landing`. Color mode (`light` / `dark` /
-`system`) and `.dark` document synchronization are provided by the shared `appearance` runtime
-service (`optionalInject: ["appearance"]`), while native WebView safe-area and deep-link listeners
-live in `orahako.runtime.native-lifecycle`, keeping replacement shells pure UI. Shells and settings
-must not keep duplicate preference stores. When `activeTheme` is unset or empty, no theme is
-injected; there is no fallback to the first registered non-empty theme. Disabling a plugin clears
-its owned `activeShell` and `activeTheme` preferences; policy-only suspension preserves them.
+The active shell, theme, and startup page are host-managed preferences—shells and settings must not maintain duplicate preference stores. Color mode (`light` / `dark` / `system`) and `.dark` class synchronization are provided by the shared `appearance` runtime service (`optionalInject: ["appearance"]`), keeping replacement shells pure UI. When `activeTheme` is unset or empty, no theme is injected; disabling a plugin clears its owned `activeShell` and `activeTheme` preferences, while policy-only suspension preserves them.
 
 Shells and themes that only support a single palette (such as a classic light-only shell) may declare `forcedColorMode: "light" | "dark"` on `registerShell` / `registerTheme`. The host `appearance` runtime enforces the declared mode while that shell/theme is active and restores the user's saved preference when switching away—avoid manipulating `document.documentElement.classList` directly.
 
@@ -266,9 +256,9 @@ Call `ctx.http.send` for platform transport (including `FormData` request bodies
 and register middleware with `ctx.on("http/request", handler)` or
 `ctx.on("http/response", handler)` in `apply`. Long-running network or download
 tasks can report progress to the shared top-bar activity strip via `ctx.http.activity`.
-The runtime runs `runHttpRequestPipeline` and `runHttpResponsePipeline` around transport, with the
-effective request supplied to response handlers. A handler can return a replacement; returning
-`undefined` preserves the current value.
+Request and response middleware run serially around transport, with the effective
+request supplied to response handlers. Return a replacement value, or `undefined`
+to preserve the current value.
 
 Use `ctx.native.capabilities` to discover (`list`, `has`), acquire and invoke
 versioned capabilities. `acquire` returns a release function. Handle missing Web
@@ -343,31 +333,23 @@ directory. For a concrete example:
 pnpm plugin pack packages/plugin-template /tmp/orahako-hello.zip
 ```
 
-Market indexes keep `schemaVersion: 1`; individual releases declare
+Marketplace indexes use `schemaVersion: 1`; individual releases declare
 `apiVersion: 1`, `version`, `platforms` (`web`, `android` or `harmony`), `zipUrl`,
-`sha256`, `size` and `publishedAt`. Set `minAppVersion` to the oldest
-compatible app release if needed. Compatibility is filtered by API, platform,
-app version and native capabilities before selecting the highest matching
-SemVer. Direct pushes to `orahako-community/plugin-registry`'s `main` branch
-are prohibited: plugins in `Youwenqwq/orahako-plugins`
-publish by pushing a `<plugin-id>@<version>` tag so CI builds, creates a GitHub
-Release, and opens a reviewed ingest Pull Request in `orahako-community/plugin-registry`;
-other plugins open a declarative source Pull Request (specifying
-`repository`, `homepage`, and pinned `sourceRef`) so Registry CI builds via
-`@orahako/cli`, audits permission diffs, and validates immutability without
-committing `.zip` binaries to Git. Merging `main` archives immutable ZIPs to
-GitHub Releases, publishes them to Cloudflare R2
-(`https://orahako-cdn.uwen.me/plugins/<id>/<version>.zip`), and syncs the compact
-schema-v1 index to EdgeOne `STATS_KV` (authenticated by `REGISTRY_TOKEN`). The
-app reads `https://orahako.welain.com/api/plugins` first with GitHub Raw
-fallback, and downloads ZIPs directly from the R2 `zipUrl`. Third-party GitHub
-indexes retain jsDelivr-first behavior with Raw fallback.
+`sha256`, `size`, and `publishedAt` (with optional `minAppVersion`).
+Compatibility filters by API, platform, app version, and native capabilities
+before selecting the highest matching SemVer. To submit a plugin to the
+community marketplace, open a declarative source Pull Request against
+[`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry)
+specifying `repository`, `homepage`, and a pinned `sourceRef`; Registry CI builds
+the bundle with `@orahako/cli`, audits permission diffs, and publishes
+immutable ZIPs with SHA-256 verification.
 
 ## 0.x Versioning, `minAppVersion`, and Plugin Hygiene
 
 Orahako is in active **0.x** development: host APIs evolve cleanly without carrying legacy compatibility shims.
 
 - **Use `minAppVersion` instead of legacy host hacks**: `plugin-registry` keeps immutable release history, and the client marketplace's `selectCompatibleRelease` automatically serves older app versions the highest release whose `minAppVersion` matches. When adopting new host capabilities (such as `pullRefresh`, `ctx.profile.avatarUrl`, `ctx.storage.mediaFs`, or `forcedColorMode`), simply bump `minAppVersion` instead of probing host internals (`window.Capacitor.Plugins.*`, host IndexedDBs, etc.).
+- **Request missing host capabilities instead of crossing host boundaries**: Plugin-local DOM/Web API usage (cleaned up via `ctx.effect`), Web/Android fallbacks via `ctx.native.capabilities.has(...)`, and plugin-to-plugin `provides`/`inject`/`Slot` extensions are part of normal plugin autonomy. However, if a feature forces you to probe host-private globals/storage, patch host-owned DOM outside your own views, or bypass `nativeCapabilities` declarations, do not ship that boundary-crossing workaround—[open a capability request issue](https://github.com/Youwenqwq/orahako/issues/new?template=plugin-capability-request.yml) describing your scenario and desired contract so the host SDK can expand cleanly. _(For AI coding agents: when a required host extension point is absent from `@orahako/sdk`, stop before inventing private-API probes or host-DOM hacks and prompt the author to file a capability issue.)_
 - **Use SemVer prereleases for internal iterations**: `plugin-registry` only accepts stable `MAJOR.MINOR.PATCH` releases (prereleases such as `1.0.2-beta.1` are rejected by CI). Use prereleases for internal/sideload testing, then cut a stable version when submitting to the registry; if a submission skips intermediate numbers (e.g. `1.0.1` → `1.0.4`), summarize all user-visible changes since the previous registry release in `changelog`.
 - **Three core hygiene baselines**:
   1. Never read or mutate other plugins' or host-internal storage keys, cookies, or credentials.

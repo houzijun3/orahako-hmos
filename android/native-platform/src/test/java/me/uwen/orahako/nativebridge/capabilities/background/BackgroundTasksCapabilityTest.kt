@@ -166,16 +166,28 @@ class BackgroundTasksCapabilityTest {
 
         BackgroundTaskStore.saveDiagnostics(store, keyA, """{"owner":"a"}""")
         BackgroundTaskStore.saveDiagnostics(store, keyB, """{"owner":"b"}""")
-        val diagA = invoke(
+        BackgroundTaskStore.saveExecutionRecord(
+            store,
+            keyA,
+            org.json.JSONObject().put("outcome", "error").put("error", "Boom"),
+        )
+        val inspectA = invoke(
             registry,
             "inspect",
             mapOf("taskId" to "shared", "pluginId" to pluginA),
-        )["state"] as Map<String, Any?>
+        )
+        val diagA = inspectA["state"] as Map<String, Any?>
+        val taskA = inspectA["task"] as Map<String, Any?>
+        val execA = inspectA["lastExecution"] as Map<String, Any?>
         val diagB = invoke(
             registry,
             "inspect",
             mapOf("taskId" to "shared", "pluginId" to pluginB),
         )["state"] as Map<String, Any?>
+        assertEquals(true, inspectA["registered"])
+        assertEquals(true, taskA["hasScript"])
+        assertEquals("error", execA["outcome"])
+        assertEquals("Boom", execA["error"])
         assertEquals("a", diagA["owner"])
         assertEquals("b", diagB["owner"])
 

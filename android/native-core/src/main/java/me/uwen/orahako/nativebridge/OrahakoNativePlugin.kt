@@ -3,6 +3,7 @@ package me.uwen.orahako.nativebridge
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -46,6 +47,11 @@ class OrahakoNativePlugin : Plugin() {
     override fun handleOnDestroy() {
         registry?.dispose()
         registry = null
+    }
+
+    @PluginMethod
+    fun getSupportedAbis(call: PluginCall) {
+        call.resolve(JSObject().put("supportedAbis", JSArray(Build.SUPPORTED_ABIS)))
     }
 
     @PluginMethod

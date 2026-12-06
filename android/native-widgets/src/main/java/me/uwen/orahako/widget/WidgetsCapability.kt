@@ -83,7 +83,8 @@ class WidgetsCapability(
                 val snapshot = payload.requireObject("snapshot")
                     ?: throw IllegalArgumentException("Missing 'snapshot'")
                 val settings = payload.requireObject("settings")
-                controller.update(listOf(widgetId), snapshot, settings)
+                val snapshotGroup = payload.optionalSnapshotGroup()
+                controller.update(listOf(widgetId), snapshot, settings, snapshotGroup)
                 result.resolve(null)
             }
 
@@ -129,6 +130,14 @@ fun Map<String, Any?>.requireWidgetId(required: Boolean): String? {
         ?: throw IllegalArgumentException("'widget' must be a string")
     if (widgetId.isBlank()) throw IllegalArgumentException("'widget' must not be blank")
     return widgetId
+}
+
+private fun Map<String, Any?>.optionalSnapshotGroup(): String? {
+    val value = this["snapshotGroup"] ?: return null
+    val group = value as? String
+        ?: throw IllegalArgumentException("'snapshotGroup' must be a string")
+    if (group.isBlank()) throw IllegalArgumentException("'snapshotGroup' must not be blank")
+    return group
 }
 
 fun Map<String, Any?>.requireObject(key: String): JSONObject? {

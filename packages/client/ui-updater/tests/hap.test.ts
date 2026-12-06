@@ -103,6 +103,23 @@ describe("Harmony HAP updates", () => {
     expect(controller.state.getSnapshot().error).toBe("EXPORT")
     await controller.dispose()
   })
+  it("discards a failed transfer before retrying and saves only the verified retry", async () => {
+    const { controller, native, remove } = setup()
+    native.download.mockRejectedValueOnce(new Error("CHECKSUM"))
+    await controller.checkAndDownload()
+    expect(controller.state.getSnapshot()).toMatchObject({ phase: "error", error: "CHECKSUM" })
+    const failedToken = native.download.mock.calls[0]![1]
+    await controller.save()
+    expect(native.export).not.toHaveBeenCalled()
+    await controller.checkAndDownload()
+    expect(native.cancel).toHaveBeenCalledWith(failedToken)
+    expect(native.download.mock.calls[1]![1]).not.toBe(failedToken)
+    expect(controller.state.getSnapshot()).toMatchObject({ phase: "downloaded", error: "" })
+    expect(remove).toHaveBeenCalledTimes(2)
+    await controller.save()
+    expect(native.export).toHaveBeenCalledExactlyOnceWith(native.download.mock.calls[1]![1])
+    await controller.dispose()
+  })
   it("ignores progress and completion after cancellation and disposes native files", async () => {
     const { controller, native, progress } = setup()
     let finish: () => void = () => {}

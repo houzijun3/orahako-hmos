@@ -504,4 +504,49 @@ describe("@orahako/plugin-notifications declarative channels & serialized contro
 
     runtime.dispose()
   })
+
+  it("does not unregister native polling during cold start before channels register", async () => {
+    const harness = createHarness()
+    const { runtime } = harness
+    const providerRuntime = runtime.context.get("provider")!
+    const session = runtime.context.get("session")!
+
+    await vi.waitFor(() => expect(session.getSnapshot().hasHydrated).toBe(true))
+    session.setCredential({
+      schoolId: "campus-a",
+      username: "20260001",
+      credential: "cred",
+    })
+    providerRuntime.selectSchool("campus-a")
+    await providerRuntime.initialize()
+
+    const store = notificationSettingsStore.create()
+    store.actions.setEnabled(true)
+
+    const controller = new AcademicPollingController({
+      store,
+      notifications: runtime.context.get("notifications")!,
+      provider: providerRuntime,
+      session,
+      native: runtime.context.get("native")!,
+      widgets: runtime.context.get("widgets")!,
+      loadCapabilities: async () => [],
+    })
+
+    await controller.sync()
+
+    expect(controller.getSyncDiagnostic()).toMatchObject({
+      status: "skipped",
+      reason: "awaiting_channels",
+    })
+    expect(harness.invoke).not.toHaveBeenCalledWith(
+      BACKGROUND_TASKS_CAPABILITY,
+      "unregister",
+      expect.anything()
+    )
+
+    await controller.dispose()
+    store.dispose()
+    runtime.dispose()
+  })
 })

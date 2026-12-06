@@ -108,6 +108,35 @@ async function readPollingToken(slice: NativePollingSlice): Promise<string | und
   }
 }
 
+async function readExtraPayload(slice: NativePollingSlice): Promise<Record<string, unknown>> {
+  if (typeof slice.getExtraPayload !== "function") return {}
+  try {
+    const extra = await slice.getExtraPayload()
+    return extra && typeof extra === "object" && !Array.isArray(extra) ? extra : {}
+  } catch {
+    return {}
+  }
+}
+
+export interface PollingSyncDiagnostic {
+  readonly status: "idle" | "registered" | "stopped" | "skipped" | "error"
+  readonly reason: string
+  readonly updatedAt: string
+  readonly task?: { readonly pluginId: string; readonly taskId: string }
+  readonly hasAuthToken?: boolean
+  readonly error?: string
+}
+
+export interface NativePollingInspection {
+  readonly taskId?: string
+  readonly pluginId?: string
+  readonly registered?: boolean
+  readonly task?: Readonly<Record<string, unknown>>
+  readonly lastExecution?: Readonly<Record<string, unknown>>
+  readonly workInfos?: readonly Readonly<Record<string, unknown>>[]
+  readonly state?: Readonly<Record<string, unknown>>
+}
+
 type BackgroundTaskRef = {
   readonly pluginId: string
   readonly taskId: string
@@ -143,6 +172,11 @@ export class AcademicPollingController {
   private lastBoundTask: BackgroundTaskRef | undefined
   private pendingTokenRefresh = false
   private pendingCheck = false
+  private lastSync: PollingSyncDiagnostic = {
+    status: "idle",
+    reason: "not_synced_yet",
+    updatedAt: new Date(0).toISOString(),
+  }
 
   private previousProviderId: string | null = null
   private previousActiveChannels = new Map<string, AcademicNotificationChannel>()
@@ -231,14 +265,77 @@ export class AcademicPollingController {
     return result?.opened === true
   }
 
-  async inspect(): Promise<Record<string, unknown> | null> {
+  getSyncDiagnostic(): PollingSyncDiagnostic {
+    return this.lastSync
+  }
+
+  async hasAuthToken(): Promise<boolean> {
+    const activeProvider = this.provider.getSnapshot().provider
+    const pollingSlice = getSlice(activeProvider, "nativePolling")
+    if (!pollingSlice) return false
+    return Boolean(await readPollingToken(pollingSlice))
+  }
+
+  async inspectSystemChannels(): Promise<readonly Record<string, unknown>[] | null> {
+    if (!this.native.isNative) return null
+    const result = await this.callNotifications<{ channels?: Record<string, unknown>[] }>(
+      "getChannelStatus"
+    )
+    return Array.isArray(result?.channels) ? result.channels : null
+  }
+
+  async sendTestNotification(): Promise<void> {
+    if (!this.native.isNative) return
+    const granted = await this.checkNotificationPermission()
+    if (!granted) {
+      throw new Error("Notification permission not granted")
+    }
+    const activeProvider = this.provider.getSnapshot().provider
+    const pollingSlice = getSlice(activeProvider, "nativePolling")
+    const providerChannels = pollingSlice?.getNotificationChannels?.() ?? []
+    const targetChannel = providerChannels[0] ?? {
+      id: "orahako_debug",
+      name: "通知调试",
+      description: "用于验证本地通知通道是否正常",
+      importance: "high" as const,
+      sound: true,
+      vibration: true,
+    }
+    await this.callNotifications("ensureChannel", { ...targetChannel })
+    await this.callNotifications("post", {
+      channelId: targetChannel.id,
+      title: "酸橙盒测试通知",
+      body: `本地通知通道（${targetChannel.name}）工作正常 · ${new Date().toLocaleTimeString()}`,
+      priority: "high",
+      category: "status",
+      tag: "orahako_debug_test",
+    })
+  }
+
+  async forceResync(): Promise<void> {
+    this.lastPollingHash = ""
+    await this.sync({ refreshToken: true })
+  }
+
+  async inspect(): Promise<NativePollingInspection | null> {
     const task = this.resolveTask() ?? this.lastBoundTask
     if (!task) return null
-    const result = await this.callBackgroundTasks<{ state?: Record<string, unknown> }>(
-      "inspect",
-      task
-    )
-    return result?.state ?? null
+    const result = await this.callBackgroundTasks<NativePollingInspection>("inspect", task)
+    if (!result) return null
+    return result
+  }
+
+  private recordSync(
+    status: PollingSyncDiagnostic["status"],
+    reason: string,
+    extra: Partial<Pick<PollingSyncDiagnostic, "task" | "hasAuthToken" | "error">> = {}
+  ): void {
+    this.lastSync = {
+      status,
+      reason,
+      updatedAt: new Date().toISOString(),
+      ...extra,
+    }
   }
 
   sync(options: { checkNow?: boolean; refreshToken?: boolean } = {}): Promise<void> {
@@ -252,7 +349,10 @@ export class AcademicPollingController {
 
       const sessionSnap = this.session.getSnapshot()
       const storeHydrated = this.store.hydrated.getSnapshot()
-      if (!sessionSnap.hasHydrated || !storeHydrated) return
+      if (!sessionSnap.hasHydrated || !storeHydrated) {
+        this.recordSync("skipped", "awaiting_hydration")
+        return
+      }
 
       const settings = this.store.source.getSnapshot()
       const activeProvider = this.provider.getSnapshot().provider
@@ -265,8 +365,9 @@ export class AcademicPollingController {
               taskId: pollingSlice.handlerId ?? activeProvider.id,
             }
           : undefined
+      const registeredChannels = this.notifications.getSnapshot()
       const plan = evaluateNotificationChannels(
-        this.notifications.getSnapshot(),
+        registeredChannels,
         activeProvider,
         settings.disabledChannels
       )
@@ -277,95 +378,155 @@ export class AcademicPollingController {
         !this.stopped &&
         this.session.getSnapshot().isAuthenticated
 
+      // During cold start, feature plugins (grades/exams) may register their
+      // notification channels slightly after notificationsPlugin activates.
+      // Never unregister the persisted native task (which wipes diagnostics)
+      // just because no channels have registered yet.
       if (
-        !isValid() ||
-        (!settings.enabled && !this.pendingTokenRefresh) ||
-        (!plan.hasEnabledFlag && !settings.notifyNetworkError) ||
-        sessionSnap.sessionExpired ||
-        !activeProvider ||
-        !pollingSlice ||
-        !providerId ||
-        !task ||
-        !sessionSnap.username
+        isValid() &&
+        settings.enabled &&
+        !settings.notifyNetworkError &&
+        registeredChannels.length === 0
       ) {
+        this.recordSync("skipped", "awaiting_channels", { task })
+        return
+      }
+
+      const stopReason = !isValid()
+        ? "not_authenticated"
+        : !settings.enabled && !this.pendingTokenRefresh
+          ? "disabled"
+          : !plan.hasEnabledFlag && !settings.notifyNetworkError
+            ? "no_enabled_channels"
+            : sessionSnap.sessionExpired
+              ? "session_expired"
+              : !activeProvider || !providerId
+                ? "no_provider"
+                : !pollingSlice || !task
+                  ? "no_polling_slice"
+                  : !sessionSnap.username
+                    ? "missing_username"
+                    : null
+
+      if (stopReason !== null) {
         const stopTarget = task ?? this.lastBoundTask
         await this.stopPollingNative(stopTarget)
         this.lastPollingHash = ""
+        this.recordSync("stopped", stopReason, { task: stopTarget })
         return
       }
 
-      this.lastBoundTask = task
-      const authToken = await readPollingToken(pollingSlice)
+      const resolvedTask = task!
+      const resolvedSlice = pollingSlice!
+      const resolvedProviderId = providerId!
+      this.lastBoundTask = resolvedTask
+      const authToken = await readPollingToken(resolvedSlice)
       if (!isValid()) return
       if (!authToken) {
-        await this.stopPollingNative(task)
+        await this.stopPollingNative(resolvedTask)
         this.lastPollingHash = ""
+        this.recordSync("stopped", "missing_auth_token", {
+          task: resolvedTask,
+          hasAuthToken: false,
+        })
         return
       }
 
+      const extraPayload = await readExtraPayload(resolvedSlice)
+      if (!isValid()) return
+
       const hash = JSON.stringify([
-        providerId,
-        task.pluginId,
-        task.taskId,
+        resolvedProviderId,
+        resolvedTask.pluginId,
+        resolvedTask.taskId,
         sessionSnap.username,
         authToken,
+        extraPayload,
         settings.checkInterval,
         stableFlagsEntries(plan.flags),
         settings.notifyNetworkError,
       ])
 
       if (hash === this.lastPollingHash && !this.pendingTokenRefresh && !this.pendingCheck) {
+        this.recordSync("registered", "unchanged", {
+          task: resolvedTask,
+          hasAuthToken: true,
+        })
         return
       }
 
       if (!settings.enabled) {
         this.pendingCheck = false
-        await this.stopPollingNative(task)
+        await this.stopPollingNative(resolvedTask)
         this.lastPollingHash = ""
+        this.recordSync("stopped", "disabled", { task: resolvedTask, hasAuthToken: true })
         return
       }
 
       if (!(await this.checkNotificationPermission())) {
         if (!isValid()) return
         this.store.actions.setEnabled(false)
+        this.recordSync("stopped", "permission_denied", {
+          task: resolvedTask,
+          hasAuthToken: true,
+        })
         return
       }
       if (!isValid()) return
 
-      const channels = pollingSlice.getNotificationChannels?.()
+      const channels = resolvedSlice.getNotificationChannels?.()
       if (channels && channels.length > 0) {
         await this.callNotifications("ensureChannels", { channels })
       }
       if (!isValid()) return
 
-      const script = pollingSlice.getBackgroundScript?.()
+      const script = resolvedSlice.getBackgroundScript?.()
       if (!script) {
-        await this.stopPollingNative(task)
+        await this.stopPollingNative(resolvedTask)
         this.lastPollingHash = ""
+        this.recordSync("stopped", "missing_background_script", {
+          task: resolvedTask,
+          hasAuthToken: true,
+        })
         return
       }
 
-      await this.callBackgroundTasks("register", {
-        ...task,
-        script,
-        intervalMinutes: settings.checkInterval,
-        requiresNetwork: true,
-        payload: {
-          serverConfig: pollingSlice.getServerConfig(),
-          providerId,
-          accountHash: hashNotifyAccount(providerId, sessionSnap.username),
-          authToken,
-          ...plan.flags,
-          notifyNetworkError: settings.notifyNetworkError,
-        },
-      })
+      try {
+        await this.callBackgroundTasks("register", {
+          ...resolvedTask,
+          script,
+          intervalMinutes: settings.checkInterval,
+          requiresNetwork: true,
+          payload: {
+            ...extraPayload,
+            serverConfig: resolvedSlice.getServerConfig(),
+            providerId: resolvedProviderId,
+            accountHash: hashNotifyAccount(resolvedProviderId, sessionSnap.username!),
+            authToken,
+            ...plan.flags,
+            notifyNetworkError: settings.notifyNetworkError,
+          },
+        })
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        this.recordSync("error", "register_failed", {
+          task: resolvedTask,
+          hasAuthToken: true,
+          error: message,
+        })
+        throw err
+      }
       if (!isValid()) return
 
       this.lastPollingHash = hash
       this.pendingTokenRefresh = false
+      this.recordSync("registered", "synced", {
+        task: resolvedTask,
+        hasAuthToken: true,
+      })
       if (this.pendingCheck) {
         this.pendingCheck = false
-        await this.callBackgroundTasks("runNow", task)
+        await this.callBackgroundTasks("runNow", resolvedTask)
       }
     })
 

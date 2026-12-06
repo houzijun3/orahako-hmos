@@ -55,6 +55,11 @@ function isHttpsUrl(value) {
 }
 
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
+const APK_VERSION_CODE_SCALE = 10;
+const APK_VARIANT_OFFSETS = {
+  'armeabi-v7a': 1,
+  'arm64-v8a': 2,
+};
 
 function normalizeSha256(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -66,6 +71,45 @@ function isSha256Hex(value) {
 
 function isPositiveInt(value) {
   return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
+function parseApkVariants(value, universalVersionCode) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { error: 'apkVariants must be an object' };
+  }
+  if (universalVersionCode % APK_VERSION_CODE_SCALE !== 0) {
+    return { error: 'apkVersionCode must be the scaled universal versionCode' };
+  }
+
+  const variants = {};
+  for (const [abi, offset] of Object.entries(APK_VARIANT_OFFSETS)) {
+    const variant = value[abi];
+    if (!variant || typeof variant !== 'object' || Array.isArray(variant)) {
+      return { error: `apkVariants.${abi} must be an object` };
+    }
+    if (!isPositiveInt(variant.versionCode)) {
+      return { error: `apkVariants.${abi}.versionCode must be a positive integer` };
+    }
+    if (variant.versionCode !== universalVersionCode + offset) {
+      return { error: `apkVariants.${abi}.versionCode does not match its ABI offset` };
+    }
+    const downloadUrl = typeof variant.downloadUrl === 'string' ? variant.downloadUrl.trim() : '';
+    if (!isHttpsUrl(downloadUrl)) {
+      return { error: `apkVariants.${abi}.downloadUrl must be a valid https URL` };
+    }
+    const checksum = normalizeSha256(variant.checksum);
+    if (!isSha256Hex(checksum)) {
+      return { error: `apkVariants.${abi}.checksum must be a SHA-256 hex digest` };
+    }
+    variants[abi] = { versionCode: variant.versionCode, downloadUrl, checksum };
+  }
+
+  for (const abi of Object.keys(value)) {
+    if (!Object.prototype.hasOwnProperty.call(APK_VARIANT_OFFSETS, abi)) {
+      return { error: `Unsupported APK ABI: ${abi}` };
+    }
+  }
+  return { variants };
 }
 
 function parseChannelEntry(body) {
@@ -130,6 +174,17 @@ function parseChannelEntry(body) {
     entry.apkVersionCode = body.apkVersionCode;
     entry.apkDownloadUrl = apkDownloadUrl;
     entry.apkChecksum = apkChecksum;
+  }
+
+  if (body.apkVariants !== undefined) {
+    if (!hasApkCode) {
+      return { error: 'apkVariants requires universal APK metadata for older clients' };
+    }
+    const parsedVariants = parseApkVariants(body.apkVariants, entry.apkVersionCode);
+    if (parsedVariants.error) {
+      return { error: parsedVariants.error };
+    }
+    entry.apkVariants = parsedVariants.variants;
   }
 
   if (body.minApkVersionCode !== undefined && body.minApkVersionCode !== null) {

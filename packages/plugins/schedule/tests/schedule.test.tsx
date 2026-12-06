@@ -913,7 +913,10 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
     let exactAlarmGranted = true
     let scheduledAlarms: unknown[] = []
     let alarmCancelCalls = 0
-    const widgetUpdates = new Map<string, { snapshot: unknown; settings: unknown }>()
+    const widgetUpdates = new Map<
+      string,
+      { snapshot: unknown; settings: unknown; snapshotGroup: unknown }
+    >()
     const widgetClears: string[] = []
     const pinnedWidgets: string[] = []
 
@@ -944,6 +947,7 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
           widgetUpdates.set(widget, {
             snapshot: payload?.snapshot,
             settings: payload?.settings,
+            snapshotGroup: payload?.snapshotGroup,
           })
           return null
         }
@@ -1161,6 +1165,8 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
       expect(widgetUpdates.has("schedule")).toBe(true)
       expect(widgetUpdates.has("tomorrow")).toBe(true)
     })
+    expect(widgetUpdates.get("schedule")?.snapshotGroup).toBe("schedule")
+    expect(widgetUpdates.get("tomorrow")?.snapshotGroup).toBe("schedule")
 
     expect(query.policy("schedule")).toEqual({ ttl: LONG_TTL_MS, persist: true })
     expect(query.policy("current-week")).toEqual({ ttl: SHORT_TTL_MS, persist: true })

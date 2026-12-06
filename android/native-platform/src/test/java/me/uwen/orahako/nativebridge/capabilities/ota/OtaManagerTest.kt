@@ -47,7 +47,7 @@ class OtaManagerTest {
     }
 
     @Test
-    fun startupWipesLegacyCapgoDirsAndResetsOnNativeVersionChange() {
+    fun startupWipesLegacyCapgoPathsAndResetsOnNativeVersionChange() {
         val rootDir = File(tempFolder.root, "orahako_ota")
         val legacyVersions = File(tempFolder.root, "versions").apply {
             mkdirs()
@@ -57,8 +57,22 @@ class OtaManagerTest {
             mkdirs()
             File(this, "cached.pack").writeText("legacy-cache")
         }
+        val noBackupDir = tempFolder.newFolder("no_backup")
+        val legacyPendingStats = File(noBackupDir, "capgo_pending_stats.json").apply {
+            writeText("legacy-stats")
+        }
+        val unrelatedNoBackup = File(noBackupDir, "unrelated.json").apply { writeText("keep") }
+        val sharedPrefsDir = tempFolder.newFolder("shared_prefs")
+        val legacyDeviceId = File(sharedPrefsDir, "capgo_device_id.xml").apply {
+            writeText("legacy-device-id")
+        }
+        val unrelatedPrefs = File(sharedPrefsDir, "unrelated.xml").apply { writeText("keep") }
         val storage = InMemoryOtaStateStorage()
-        val manager = OtaManager(rootDir, storage, listOf(legacyVersions, legacyCache))
+        val manager = OtaManager(
+            rootDir,
+            storage,
+            listOf(legacyVersions, legacyCache, legacyPendingStats, legacyDeviceId),
+        )
 
         // First boot at native versionCode 100
         val firstBoot = manager.reconcileOnStartup(100L)
@@ -66,6 +80,10 @@ class OtaManagerTest {
         assertFalse(firstBoot.awaitingReady)
         assertFalse(legacyVersions.exists())
         assertFalse(legacyCache.exists())
+        assertFalse(legacyPendingStats.exists())
+        assertFalse(legacyDeviceId.exists())
+        assertEquals("keep", unrelatedNoBackup.readText())
+        assertEquals("keep", unrelatedPrefs.readText())
         assertFalse(rootDir.exists())
 
         // Install and confirm an OTA bundle

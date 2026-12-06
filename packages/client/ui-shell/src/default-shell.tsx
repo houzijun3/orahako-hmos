@@ -70,6 +70,7 @@ export const defaultShellChildren = {
   "shell.banner": { kind: "list" },
   "shell.activity": { kind: "list" },
   "shell.header.actions": { kind: "list" },
+  "shell.header.below": { kind: "list" },
   "shell.sidebar.footer": { kind: "list" },
   "shell.overlay": { kind: "list" },
 } as const
@@ -747,6 +748,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
   const bannerNode = renderSlot("shell.banner")
   const activityNode = renderSlot("shell.activity")
   const headerActionsNode = renderSlot("shell.header.actions")
+  const headerBelowNode = renderSlot("shell.header.below")
   const sidebarFooterNode = renderSlot("shell.sidebar.footer")
   const overlayNode = renderSlot("shell.overlay")
 
@@ -1018,6 +1020,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                 </Button>
               </div>
             </div>
+            {headerBelowNode}
           </header>
         )}
 

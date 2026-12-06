@@ -23,7 +23,12 @@ class ExamWidgetCompanionTest {
 
         override fun declarations(): List<NativeWidgetDeclaration> = widgetDeclarations
 
-        override fun update(widgetIds: List<String>, snapshot: JSONObject, settings: JSONObject?) {
+        override fun update(
+            widgetIds: List<String>,
+            snapshot: JSONObject,
+            settings: JSONObject?,
+            snapshotGroup: String?,
+        ) {
             updates.add(Triple(widgetIds, snapshot, settings))
         }
 

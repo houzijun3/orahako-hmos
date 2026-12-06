@@ -1,9 +1,11 @@
 #!/usr/bin/env tsx
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
+import { join, resolve } from "node:path"
 import { createInterface } from "node:readline/promises"
+import { fileURLToPath } from "node:url"
+import { parseEnv } from "node:util"
 
 const DEFAULT_ENDPOINT = "https://orahako.welain.com/api/announcement"
 const LEVELS = ["info", "warning", "critical"] as const
@@ -33,9 +35,60 @@ function printUsage(): void {
   --expire-at <iso>            过期时间（可选）
   --yes                        跳过发布前二次确认
 
-环境变量:
-  ORAHAKO_ADMIN_PASSWORD       管理员密码（未设置时交互输入）
-  ORAHAKO_ANNOUNCEMENT_URL     公告接口地址（默认 ${DEFAULT_ENDPOINT}）`)
+环境变量与本地凭证（按优先级读取）:
+  ORAHAKO_ADMIN_PASSWORD       管理员密码（未配置时交互输入）
+  ORAHAKO_ANNOUNCEMENT_URL     公告接口地址（默认 ${DEFAULT_ENDPOINT}）
+
+本地凭证查找顺序（仅填补未设置的项，不覆盖显式环境变量）:
+  1. ./.env.local
+  2. ./.env
+  3. \${XDG_CONFIG_HOME:-~/.config}/orahako/credentials.env`)
+}
+
+export interface AnnounceEnvOptions {
+  cwd?: string
+  env?: Record<string, string | undefined>
+  homeDir?: string
+}
+
+export function getCredentialFilePaths(options: AnnounceEnvOptions = {}): string[] {
+  const cwd = options.cwd ?? process.cwd()
+  const env = options.env ?? process.env
+  const homeDir = options.homeDir ?? homedir()
+  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim() || join(homeDir, ".config")
+  return [
+    join(cwd, ".env.local"),
+    join(cwd, ".env"),
+    join(xdgConfigHome, "orahako", "credentials.env"),
+  ]
+}
+
+export function resolveAnnounceConfig(options: AnnounceEnvOptions = {}): {
+  password?: string
+  endpoint: string
+} {
+  const env = options.env ?? process.env
+  let password = env.ORAHAKO_ADMIN_PASSWORD?.trim() || undefined
+  let endpoint = env.ORAHAKO_ANNOUNCEMENT_URL?.trim() || undefined
+
+  if (!password || !endpoint) {
+    for (const filePath of getCredentialFilePaths(options)) {
+      if (!existsSync(filePath)) continue
+      const parsed = parseEnv(readFileSync(filePath, "utf8"))
+      if (!password) {
+        password = parsed.ORAHAKO_ADMIN_PASSWORD?.trim() || undefined
+      }
+      if (!endpoint) {
+        endpoint = parsed.ORAHAKO_ANNOUNCEMENT_URL?.trim() || undefined
+      }
+      if (password && endpoint) break
+    }
+  }
+
+  return {
+    ...(password ? { password } : {}),
+    endpoint: endpoint || DEFAULT_ENDPOINT,
+  }
 }
 
 function parseFlags(argv: string[]): Record<string, string | boolean> {
@@ -89,9 +142,11 @@ function openEditorForContent(): string {
   }
 }
 
-async function resolvePassword(rl: ReturnType<typeof createInterface>): Promise<string> {
-  const fromEnv = process.env.ORAHAKO_ADMIN_PASSWORD?.trim()
-  if (fromEnv) return fromEnv
+async function resolvePassword(
+  rl: ReturnType<typeof createInterface>,
+  configuredPassword?: string
+): Promise<string> {
+  if (configuredPassword) return configuredPassword
   const entered = (await rl.question("管理员密码 (ORAHAKO_ADMIN_PASSWORD): ")).trim()
   if (!entered) {
     throw new Error("未提供管理员密码")
@@ -234,15 +289,15 @@ async function main(): Promise<void> {
 
   const command = args[0] && !args[0].startsWith("--") ? args[0] : "status"
   const flags = parseFlags(args[0] && !args[0].startsWith("--") ? args.slice(1) : args)
-  const endpoint = process.env.ORAHAKO_ANNOUNCEMENT_URL?.trim() || DEFAULT_ENDPOINT
+  const config = resolveAnnounceConfig()
 
   const rl = createInterface({ input: process.stdin, output: process.stdout })
   try {
-    const password = await resolvePassword(rl)
+    const password = await resolvePassword(rl, config.password)
     if (command === "status") {
-      await handleStatus(endpoint, password)
+      await handleStatus(config.endpoint, password)
     } else if (command === "publish") {
-      await handlePublish(endpoint, password, flags, rl)
+      await handlePublish(config.endpoint, password, flags, rl)
     } else {
       printUsage()
       process.exitCode = 1
@@ -252,7 +307,12 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err))
-  process.exitCode = 1
-})
+const isMain =
+  process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (isMain) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err))
+    process.exitCode = 1
+  })
+}

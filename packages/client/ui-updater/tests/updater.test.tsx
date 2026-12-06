@@ -31,8 +31,10 @@ import {
 import {
   ConfiguredUpdateService,
   createPwaController,
+  getVersionChannel,
   isNewer,
   updaterPlugin,
+  updaterPreferencesStore,
   updaterRuntimeStore,
   type PluginUpdateService,
 } from "../src/index"
@@ -68,6 +70,114 @@ describe("@orahako/ui-updater", () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it("derives default channels from build versions and preserves subsequent user choices", async () => {
+    expect(getVersionChannel("1.0.0")).toBe("stable")
+    expect(getVersionChannel("1.0.0-beta.1")).toBe("beta")
+    expect(getVersionChannel("1.0.0-rc.1")).toBe("beta")
+    expect(getVersionChannel("1.0.0-alpha.1")).toBe("canary")
+    expect(getVersionChannel("1.0.0-canary.1")).toBe("canary")
+    expect(getVersionChannel("dev")).toBe("stable")
+
+    const fresh = updaterPreferencesStore.create()
+    expect(fresh.source.getSnapshot()).toEqual({ mirror: "", channel: null })
+    fresh.dispose()
+
+    const scoped = createScopedStorage("orahako.updater")
+    const first = updaterPreferencesStore.create(scoped)
+    await vi.waitFor(() => expect(first.hydrated.getSnapshot()).toBe(true))
+    expect(first.source.getSnapshot().channel).toBeNull()
+    first.actions.setChannel("beta")
+    await vi.waitFor(async () => {
+      expect(await scoped.local.getItem("preferences")).toContain('"channel":"beta"')
+    })
+    first.dispose()
+
+    const restored = updaterPreferencesStore.create(scoped)
+    await vi.waitFor(() => expect(restored.hydrated.getSnapshot()).toBe(true))
+    expect(restored.source.getSnapshot()).toEqual({ mirror: "", channel: "beta" })
+    restored.dispose()
+  })
+
+  it("persists the resolved default channel and triggers automatic update checks on native", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        canary: {
+          webVersion: "1.0.0-canary.2",
+          webDownloadUrl: "https://downloads.example.test/canary-2.zip",
+          webChecksum: WEB_SHA,
+          body: "Canary 2 notes",
+        },
+      })
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const entries = new Map<string, string>()
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        entries.set(key, value)
+      },
+      removeItem: (key: string) => {
+        entries.delete(key)
+      },
+    })
+    const nativePlugin = definePlugin({
+      manifest: {
+        id: "test.native",
+        name: "Test Native",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "runtime",
+        entry: "index.js",
+        provides: ["native"],
+      },
+      apply(ctx) {
+        const native: PluginNativeService = {
+          isNative: true,
+          capabilities: {
+            list: () => [],
+            has: () => false,
+            acquire: async () => async () => {},
+            invoke: (async () => undefined) as PluginNativeService["capabilities"]["invoke"],
+          },
+          saveImage: async () => ({ uri: "file:///image.png" }),
+          requestNotificationPermission: async () => false,
+          requestExactAlarmPermission: async () => false,
+          requestBatteryOptimizationExemption: async () => false,
+        }
+        ctx.set("native", native)
+      },
+    })
+    const storage = createScopedStorage("orahako.updater")
+    const runtime = new PluginRuntime()
+    try {
+      runtime.register(slotRegistryPlugin, "builtin")
+      runtime.register(i18nRegistryPlugin, "builtin")
+      runtime.register(storageRuntimePlugin, "builtin")
+      runtime.register(nativePlugin, "builtin")
+      runtime.register(updaterPlugin, "builtin", {
+        currentVersion: "1.0.0-canary.1",
+        manifestUrl: "https://orahako.example.test/api/version",
+      })
+
+      for (const id of [
+        slotRegistryPlugin.manifest.id,
+        i18nRegistryPlugin.manifest.id,
+        storageRuntimePlugin.manifest.id,
+        nativePlugin.manifest.id,
+        updaterPlugin.manifest.id,
+      ]) {
+        await runtime.startAndWait(id)
+      }
+
+      await vi.waitFor(async () => {
+        expect(await storage.local.getItem("preferences")).toContain('"channel":"canary"')
+        expect(fetchMock).toHaveBeenCalledWith("https://orahako.example.test/api/version")
+      })
+    } finally {
+      runtime.dispose()
+    }
   })
 
   it("reads release manifests, mirrors only allowed origins, enforces cooldowns, and compares channels", async () => {
@@ -283,6 +393,7 @@ describe("@orahako/ui-updater", () => {
         webVersion: "1.1.0",
         apkVersionCode: 110,
         apkDownloadUrl: "https://downloads.example.test/app-1.1.0.apk",
+        apkChecksum: APK_SHA,
         body: "Stable native",
         channels: {
           stable: {
@@ -308,7 +419,132 @@ describe("@orahako/ui-updater", () => {
       body: "Stable native",
       apkUpdateAvailable: true,
       apkDownloadUrl: "https://downloads.example.test/app-1.1.0.apk",
-      apkChecksum: "",
+      apkChecksum: APK_SHA,
+    })
+  })
+
+  it("selects the matching ABI split and rejects unsupported or incomplete ABI metadata", async () => {
+    const manifest = {
+      webVersion: "1.1.0",
+      minApkVersionCode: 110,
+      apkVersionCode: 110,
+      apkDownloadUrl: "https://downloads.example.test/app-universal.apk",
+      apkChecksum: APK_SHA,
+      apkVariants: {
+        "armeabi-v7a": {
+          versionCode: 111,
+          downloadUrl: "https://downloads.example.test/app-armeabi-v7a.apk",
+          checksum: "c".repeat(64),
+        },
+        "arm64-v8a": {
+          versionCode: 112,
+          downloadUrl: "https://downloads.example.test/app-arm64-v8a.apk",
+          checksum: "d".repeat(64),
+        },
+      },
+    }
+    const fetchMock = vi.fn(async () => jsonResponse(manifest))
+    vi.stubGlobal("fetch", fetchMock)
+
+    const check = (getSupportedAbis: () => Promise<readonly string[]>) =>
+      new ConfiguredUpdateService({
+        manifestUrl: "https://orahako.example.test/api/version",
+        currentVersion: "1.0.0",
+        getSupportedAbis,
+        native: {
+          isNative: true,
+          capabilities: {} as PluginNativeService["capabilities"],
+        },
+      }).checkForUpdate()
+
+    await expect(check(async () => ["arm64-v8a", "armeabi-v7a"])).resolves.toMatchObject({
+      apkUpdateAvailable: true,
+      apkDownloadUrl: "https://downloads.example.test/app-arm64-v8a.apk",
+      apkChecksum: "d".repeat(64),
+    })
+    await expect(check(async () => ["armeabi-v7a"])).resolves.toMatchObject({
+      apkUpdateAvailable: true,
+      apkDownloadUrl: "https://downloads.example.test/app-armeabi-v7a.apk",
+      apkChecksum: "c".repeat(64),
+    })
+
+    // A new Web OTA running in an old shell cannot query ABIs; universal keeps it safe.
+    await expect(
+      check(async () => {
+        throw new Error("unimplemented")
+      })
+    ).resolves.toMatchObject({
+      apkUpdateAvailable: true,
+      apkDownloadUrl: "https://downloads.example.test/app-universal.apk",
+      apkChecksum: APK_SHA,
+    })
+
+    await expect(check(async () => ["x86_64"])).rejects.toThrow(
+      "No APK variant supports this device ABI"
+    )
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        ...manifest,
+        apkVariants: {
+          ...manifest.apkVariants,
+          "arm64-v8a": {
+            versionCode: 112,
+            downloadUrl: "https://downloads.example.test/app-arm64-v8a.apk",
+          },
+        },
+      })
+    )
+    await expect(check(async () => ["arm64-v8a"])).rejects.toThrow(
+      "incomplete arm64-v8a APK metadata"
+    )
+  })
+
+  it("offers the next consecutive base release to an installed ABI split", async () => {
+    capAppMocks.getInfo.mockResolvedValueOnce({
+      build: "1102",
+      version: "1.0.0",
+      id: "me.uwen.orahako",
+      name: "Orahako",
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          webVersion: "1.1.0",
+          minApkVersionCode: 1110,
+          apkVersionCode: 1110,
+          apkDownloadUrl: "https://downloads.example.test/next-universal.apk",
+          apkChecksum: APK_SHA,
+          apkVariants: {
+            "armeabi-v7a": {
+              versionCode: 1111,
+              downloadUrl: "https://downloads.example.test/next-armeabi-v7a.apk",
+              checksum: "c".repeat(64),
+            },
+            "arm64-v8a": {
+              versionCode: 1112,
+              downloadUrl: "https://downloads.example.test/next-arm64-v8a.apk",
+              checksum: "d".repeat(64),
+            },
+          },
+        })
+      )
+    )
+    const service = new ConfiguredUpdateService({
+      manifestUrl: "https://orahako.example.test/api/version",
+      currentVersion: "1.0.0",
+      getSupportedAbis: async () => ["arm64-v8a", "armeabi-v7a"],
+      native: {
+        isNative: true,
+        capabilities: {} as PluginNativeService["capabilities"],
+      },
+    })
+
+    await expect(service.checkForUpdate()).resolves.toMatchObject({
+      apkUpdateAvailable: true,
+      apkDownloadUrl: "https://downloads.example.test/next-arm64-v8a.apk",
+      apkChecksum: "d".repeat(64),
     })
   })
 
@@ -450,6 +686,7 @@ describe("@orahako/ui-updater", () => {
         <ContributionOutlet entry={aboutEntry} slots={slots} i18n={i18n} />
       )
       expect(aboutHtml).toContain("检查更新")
+      expect(aboutHtml).toContain("更新通道")
       expect(aboutHtml).toContain("稳定版")
 
       // Trigger PWA banner state on runtime store and verify banner renders cleanly

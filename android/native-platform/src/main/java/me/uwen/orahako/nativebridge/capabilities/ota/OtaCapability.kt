@@ -61,9 +61,14 @@ class OtaCapability(
             rootDir = File(appContext.filesDir, directoryName),
             storage = SharedPreferencesOtaStorage(appContext),
             // SUNSET(after: v0.15.0, #33): Remove once active installs have upgraded past Capgo.
-            legacyDirsToSweep = listOf(
+            legacyPathsToSweep = listOf(
                 File(appContext.filesDir, LEGACY_CAPGO_VERSIONS_DIR),
                 File(appContext.cacheDir, LEGACY_CAPGO_DOWNLOADS_DIR),
+                File(appContext.noBackupFilesDir, LEGACY_CAPGO_PENDING_STATS_FILE),
+                File(
+                    appContext.applicationInfo.dataDir,
+                    "shared_prefs/$LEGACY_CAPGO_DEVICE_ID_PREFS",
+                ),
             ),
         )
     }
@@ -253,9 +258,11 @@ class OtaCapability(
         const val ID = "native.ota"
         const val DEFAULT_APP_READY_TIMEOUT_MS = 15_000L
 
-        // SUNSET(after: v0.15.0, #33): Legacy @capgo/capacitor-updater directories to sweep on startup.
+        // SUNSET(after: v0.15.0, #33): Legacy @capgo/capacitor-updater paths to sweep on startup.
         private const val LEGACY_CAPGO_VERSIONS_DIR = "versions"
         private const val LEGACY_CAPGO_DOWNLOADS_DIR = "capgo_downloads"
+        private const val LEGACY_CAPGO_PENDING_STATS_FILE = "capgo_pending_stats.json"
+        private const val LEGACY_CAPGO_DEVICE_ID_PREFS = "capgo_device_id.xml"
 
         private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
         private val activeWatchdog = AtomicReference<Runnable?>(null)

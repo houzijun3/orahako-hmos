@@ -18,13 +18,20 @@ class ScheduleWidgetCompanionTest {
             declaration("tomorrow"),
         )
         val updates = mutableListOf<Triple<List<String>, JSONObject, JSONObject?>>()
+        val snapshotGroups = mutableListOf<String?>()
         val settingsUpdates = mutableListOf<Pair<List<String>, JSONObject>>()
         val clears = mutableListOf<List<String>?>()
 
         override fun declarations(): List<NativeWidgetDeclaration> = widgetDeclarations
 
-        override fun update(widgetIds: List<String>, snapshot: JSONObject, settings: JSONObject?) {
+        override fun update(
+            widgetIds: List<String>,
+            snapshot: JSONObject,
+            settings: JSONObject?,
+            snapshotGroup: String?,
+        ) {
             updates.add(Triple(widgetIds, snapshot, settings))
+            snapshotGroups.add(snapshotGroup)
         }
 
         override fun updateSettings(widgetIds: List<String>, settings: JSONObject) {
@@ -89,6 +96,7 @@ class ScheduleWidgetCompanionTest {
         assertNull(error)
         val update = controller.updates.single()
         assertEquals(listOf("schedule", "tomorrow"), update.first)
+        assertEquals(ScheduleWidgetCompanion.SNAPSHOT_GROUP, controller.snapshotGroups.single())
         assertEquals(12, update.third?.getInt("syncReminderHours"))
         assertEquals(true, update.third?.getBoolean("showNextDaySchedule"))
     }

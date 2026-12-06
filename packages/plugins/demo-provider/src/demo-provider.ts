@@ -21,37 +21,16 @@ import {
   type TrainingPlanSlice,
 } from "@orahako/academic-sdk"
 import {
-  buildDemoCurrentWeek,
-  buildDemoEvaluationDetail,
-  buildDemoExams,
-  buildDemoGradeDistribution,
-  buildDemoGradeRanking,
-  buildDemoGradeStatistics,
-  buildDemoStudentInfo,
-  buildDemoTermCalendar,
-  DEMO_ACADEMIC_COMPLETION,
-  DEMO_BUILDINGS,
-  DEMO_CAMPUSES,
   DEMO_CAPTCHA_SVG_DATA_URL,
-  DEMO_CLASS_PERIODS,
-  DEMO_CLASSES,
-  DEMO_CLASSROOMS,
-  DEMO_COURSES,
-  DEMO_DEPARTMENTS,
-  DEMO_EVALUATION_TYPES,
   DEMO_GPA_SCALE,
-  DEMO_GPA_STATS,
   DEMO_GRADE_SCALE,
-  DEMO_GRADE_YEARS,
-  DEMO_GRADES,
-  DEMO_INITIAL_EVALUATION_TASKS,
-  DEMO_MAJORS,
   DEMO_SCHOOL_ID,
-  DEMO_TRAINING_PLANS,
-} from "./data"
+} from "./constants"
 
 export const DEMO_DEFAULT_USERNAME = "20260101"
 export const DEMO_DEFAULT_PASSWORD = "demo"
+
+type DemoDataModule = typeof import("./data")
 
 export interface RestoredDemoSession {
   readonly authenticated: boolean
@@ -68,11 +47,24 @@ export function createDemoProvider(options?: CreateDemoProviderOptions): SchoolP
   let explicitlyLoggedOut = false
   let currentUsername = DEMO_DEFAULT_USERNAME
   let pendingMfaUsername: string | null = null
-  const completedEvaluationGroups = new Set<string>(
-    DEMO_INITIAL_EVALUATION_TASKS.filter((task) => task.status === "ended").map(
-      (task) => task.groupNo ?? task.wid
-    )
-  )
+  let dataPromise: Promise<DemoDataModule> | null = null
+  let completedEvaluationGroups: Set<string> | null = null
+
+  const loadData = (): Promise<DemoDataModule> => {
+    dataPromise ??= import("./data")
+    return dataPromise
+  }
+
+  const getCompletedEvaluationGroups = (data: DemoDataModule): Set<string> => {
+    if (!completedEvaluationGroups) {
+      completedEvaluationGroups = new Set<string>(
+        data.DEMO_INITIAL_EVALUATION_TASKS.filter((task) => task.status === "ended").map(
+          (task) => task.groupNo ?? task.wid
+        )
+      )
+    }
+    return completedEvaluationGroups
+  }
 
   const completeLogin = (username: string): void => {
     authenticated = true
@@ -163,7 +155,8 @@ export function createDemoProvider(options?: CreateDemoProviderOptions): SchoolP
 
   const studentProfileSlice: StudentProfileSlice = {
     async getStudentInfo() {
-      return buildDemoStudentInfo(currentUsername)
+      const data = await loadData()
+      return data.buildDemoStudentInfo(currentUsername)
     },
   }
 
@@ -175,22 +168,27 @@ export function createDemoProvider(options?: CreateDemoProviderOptions): SchoolP
     },
     hasLabSchedule: true,
     async getSchedule() {
-      return [...DEMO_COURSES]
+      const data = await loadData()
+      return [...data.DEMO_COURSES]
     },
     async getUnscheduledCourses() {
       return []
     },
     async getClassPeriods() {
-      return [...DEMO_CLASS_PERIODS]
+      const data = await loadData()
+      return [...data.DEMO_CLASS_PERIODS]
     },
     async getTermCalendar() {
-      return buildDemoTermCalendar()
+      const data = await loadData()
+      return data.buildDemoTermCalendar()
     },
     async getCurrentWeek() {
-      return buildDemoCurrentWeek()
+      const data = await loadData()
+      return data.buildDemoCurrentWeek()
     },
     async getCurrentWeekNumber() {
-      return buildDemoCurrentWeek().week
+      const data = await loadData()
+      return data.buildDemoCurrentWeek().week
     },
   }
 
@@ -198,41 +196,50 @@ export function createDemoProvider(options?: CreateDemoProviderOptions): SchoolP
     gradeScale: DEMO_GRADE_SCALE,
     gpaScale: DEMO_GPA_SCALE,
     async getGrades(options) {
-      return DEMO_GRADES.filter((grade) => {
+      const data = await loadData()
+      return data.DEMO_GRADES.filter((grade) => {
         if (options?.semester && grade.semester !== options.semester) return false
         if (options?.courseName && !grade.courseName.includes(options.courseName)) return false
         return true
       })
     },
     async getGPAStats() {
-      return { ...DEMO_GPA_STATS }
+      const data = await loadData()
+      return { ...data.DEMO_GPA_STATS }
     },
     async getGradeStatistics(options) {
-      return buildDemoGradeStatistics(options?.courseCode)
+      const data = await loadData()
+      return data.buildDemoGradeStatistics(options?.courseCode)
     },
     async getGradeDistribution(options) {
-      return buildDemoGradeDistribution(options?.courseCode)
+      const data = await loadData()
+      return data.buildDemoGradeDistribution(options?.courseCode)
     },
     async getGradeRanking(options) {
-      return buildDemoGradeRanking(options?.courseCode)
+      const data = await loadData()
+      return data.buildDemoGradeRanking(options?.courseCode)
     },
   }
 
   const examsSlice: ExamsSlice = {
     async getExams() {
-      return buildDemoExams()
+      const data = await loadData()
+      return data.buildDemoExams()
     },
   }
 
   const trainingPlanSlice: TrainingPlanSlice = {
     async getTrainingPlan() {
-      return [...DEMO_TRAINING_PLANS]
+      const data = await loadData()
+      return [...data.DEMO_TRAINING_PLANS]
     },
     async getAcademicCompletion() {
-      return { ...DEMO_ACADEMIC_COMPLETION }
+      const data = await loadData()
+      return { ...data.DEMO_ACADEMIC_COMPLETION }
     },
     async recalculateAcademicCompletion() {
-      return { ...DEMO_ACADEMIC_COMPLETION }
+      const data = await loadData()
+      return { ...data.DEMO_ACADEMIC_COMPLETION }
     },
     async getAcademicWarnings() {
       return []
@@ -241,54 +248,70 @@ export function createDemoProvider(options?: CreateDemoProviderOptions): SchoolP
 
   const evaluationSlice: EvaluationSlice = {
     async getEvaluationTypes() {
-      return [...DEMO_EVALUATION_TYPES]
+      const data = await loadData()
+      return [...data.DEMO_EVALUATION_TYPES]
     },
     async getPendingEvaluations() {
-      return DEMO_INITIAL_EVALUATION_TASKS.filter(
-        (task) => !completedEvaluationGroups.has(task.groupNo ?? task.wid)
+      const data = await loadData()
+      const completed = getCompletedEvaluationGroups(data)
+      return data.DEMO_INITIAL_EVALUATION_TASKS.filter(
+        (task) => !completed.has(task.groupNo ?? task.wid)
       )
     },
     async getEvaluationTasks(): Promise<EvaluationTask[]> {
-      return DEMO_INITIAL_EVALUATION_TASKS.map((task) => ({
+      const data = await loadData()
+      const completed = getCompletedEvaluationGroups(data)
+      return data.DEMO_INITIAL_EVALUATION_TASKS.map((task) => ({
         ...task,
-        status: completedEvaluationGroups.has(task.groupNo ?? task.wid) ? "ended" : "active",
+        status: completed.has(task.groupNo ?? task.wid) ? "ended" : "active",
       }))
     },
     async getEvaluationDetail(query) {
-      return buildDemoEvaluationDetail(query.groupNo)
+      const data = await loadData()
+      return data.buildDemoEvaluationDetail(query.groupNo)
     },
     async submitEvaluation(input) {
-      completedEvaluationGroups.add(input.groupNo)
+      const data = await loadData()
+      getCompletedEvaluationGroups(data).add(input.groupNo)
     },
   }
 
   const schoolScheduleSlice: SchoolScheduleSlice = {
     async getSchoolGradeYears() {
-      return [...DEMO_GRADE_YEARS]
+      const data = await loadData()
+      return [...data.DEMO_GRADE_YEARS]
     },
     async getSchoolDepartments() {
-      return [...DEMO_DEPARTMENTS]
+      const data = await loadData()
+      return [...data.DEMO_DEPARTMENTS]
     },
     async getSchoolMajors() {
-      return [...DEMO_MAJORS]
+      const data = await loadData()
+      return [...data.DEMO_MAJORS]
     },
     async getSchoolClasses() {
-      return [...DEMO_CLASSES]
+      const data = await loadData()
+      return [...data.DEMO_CLASSES]
     },
     async getSchoolClassSchedule() {
-      return [...DEMO_COURSES]
+      const data = await loadData()
+      return [...data.DEMO_COURSES]
     },
     async getSchoolCampuses() {
-      return [...DEMO_CAMPUSES]
+      const data = await loadData()
+      return [...data.DEMO_CAMPUSES]
     },
     async getSchoolBuildings() {
-      return [...DEMO_BUILDINGS]
+      const data = await loadData()
+      return [...data.DEMO_BUILDINGS]
     },
     async getSchoolClassrooms() {
-      return [...DEMO_CLASSROOMS]
+      const data = await loadData()
+      return [...data.DEMO_CLASSROOMS]
     },
     async getSchoolClassroomSchedule() {
-      return DEMO_COURSES.slice(0, 4)
+      const data = await loadData()
+      return data.DEMO_COURSES.slice(0, 4)
     },
   }
 
@@ -313,14 +336,21 @@ export function createDemoProvider(options?: CreateDemoProviderOptions): SchoolP
       authenticated = false
       explicitlyLoggedOut = true
       pendingMfaUsername = null
+      dataPromise = null
+      completedEvaluationGroups = null
     },
     async logout(): Promise<void> {
       authenticated = false
       explicitlyLoggedOut = true
       pendingMfaUsername = null
+      dataPromise = null
+      completedEvaluationGroups = null
       options?.onLogout?.()
     },
-    async dispose(): Promise<void> {},
+    async dispose(): Promise<void> {
+      dataPromise = null
+      completedEvaluationGroups = null
+    },
     async relogin(): Promise<boolean> {
       authenticated = true
       explicitlyLoggedOut = false

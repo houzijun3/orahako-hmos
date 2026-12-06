@@ -33,7 +33,6 @@ import { storageRuntimePlugin } from "@orahako/runtime-storage"
 import { appearanceRuntimePlugin, uiRegistryPlugin } from "@orahako/runtime-ui"
 import type { CompositionPlugin } from "@orahako/sdk"
 import themeDefaultPlugin from "@orahako/theme-default"
-import { activationPlugin } from "@orahako/ui-activation"
 import { analyticsPlugin } from "@orahako/ui-analytics"
 import { announcementPlugin } from "@orahako/ui-announcement"
 import { mfaPlugin } from "@orahako/ui-mfa"
@@ -43,6 +42,13 @@ import uiProfilePlugin from "@orahako/ui-profile"
 import uiSettingsPlugin from "@orahako/ui-settings"
 import uiShellPlugin from "@orahako/ui-shell"
 import updaterPlugin from "@orahako/ui-updater"
+
+// Next.js inlines this deployment marker. The conditional import is removed from
+// native build graphs instead of leaving an unused activation chunk behind.
+const pwaActivationPlugin =
+  process.env.NEXT_PUBLIC_APP_DEPLOYMENT === "edgeone-pwa"
+    ? (await import("@orahako/ui-activation")).activationPlugin
+    : undefined
 
 export const platformPlugins = [
   slotRegistryPlugin,
@@ -103,5 +109,7 @@ export interface DefaultPluginOptions {
 export function createDefaultPlugins(
   options: DefaultPluginOptions = {}
 ): readonly CompositionPlugin[] {
-  return options.activation ? [...defaultPlugins, activationPlugin] : defaultPlugins
+  return options.activation && pwaActivationPlugin
+    ? [...defaultPlugins, pwaActivationPlugin]
+    : defaultPlugins
 }

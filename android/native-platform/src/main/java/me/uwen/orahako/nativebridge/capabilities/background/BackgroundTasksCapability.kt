@@ -237,8 +237,38 @@ class BackgroundTasksCapability(
             return
         }
         val key = BackgroundTaskKey(pluginId, taskId)
+        val record = BackgroundTaskStore.load(stateStore, key)
         val diag = BackgroundTaskStore.loadDiagnostics(stateStore, key)
-        result.resolve(mapOf("taskId" to taskId, "pluginId" to pluginId, "state" to diag))
+        val lastExecution = BackgroundTaskStore.loadExecutionRecord(stateStore, key)
+        val workInfos = scheduler.inspectWork(workName(key), tag(key))
+        val taskSummary = record?.let { task ->
+            val hasScript = !scriptStorage.loadScript(key).isNullOrBlank()
+            val hasAuthToken = task.payload.optString("authToken", "").isNotBlank()
+            val payloadKeys = buildList {
+                val keys = task.payload.keys()
+                while (keys.hasNext()) add(keys.next())
+            }.sorted()
+            mapOf(
+                "enabled" to task.enabled,
+                "intervalMinutes" to task.intervalMinutes,
+                "requiresNetwork" to task.requiresNetwork,
+                "timeoutMs" to task.timeoutMs,
+                "hasScript" to hasScript,
+                "hasAuthToken" to hasAuthToken,
+                "payloadKeys" to payloadKeys,
+            )
+        }
+        result.resolve(
+            buildMap<String, Any?> {
+                put("taskId", taskId)
+                put("pluginId", pluginId)
+                put("registered", record != null)
+                if (taskSummary != null) put("task", taskSummary)
+                if (lastExecution != null) put("lastExecution", lastExecution)
+                put("workInfos", workInfos)
+                put("state", diag)
+            },
+        )
     }
 
     private fun clearPlugin(payload: Map<String, Any?>, result: NativeInvokeResult) {

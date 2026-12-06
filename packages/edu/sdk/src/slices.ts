@@ -212,6 +212,8 @@ export interface NativePollingSlice {
   readonly pluginId?: string
   getServerConfig(): object
   getAuthToken(): Promise<string | null>
+  /** Optional provider-specific extra payload fields (e.g. trusted device cookies). */
+  getExtraPayload?(): Promise<Record<string, unknown>> | Record<string, unknown>
   /** Self-contained QuickJS background worker script executed by `background.tasks@1`. */
   getBackgroundScript?(): string
   /** Notification channels published by this provider's background worker. */

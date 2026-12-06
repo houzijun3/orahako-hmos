@@ -1,7 +1,7 @@
 {
   "modelVersion": "6.0.0",
   "name": "orahako-harmony",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Orahako ArkWeb host",
   "dependencies": {}
 }

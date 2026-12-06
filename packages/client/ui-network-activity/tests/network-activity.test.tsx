@@ -333,12 +333,15 @@ describe("@orahako/ui-network-activity", () => {
 
       // Declare shell slots after plugin started -> slots.inject activates!
       const disposeActivitySlot = slots.declare({ name: "shell.activity", kind: "list" })
+      const disposeHeaderBelowSlot = slots.declare({ name: "shell.header.below", kind: "list" })
       const disposeOverlaySlot = slots.declare({ name: "shell.overlay", kind: "list" })
 
       const stripEntry = slots.select("shell.activity")[0]
+      const panelEntry = slots.select("shell.header.below")[0]
       const mascotEntry = slots.select("shell.overlay")[0]
       const categoryEntry = settings.getSnapshot().find((c) => c.id === "network-activity")
       expect(stripEntry).toBeDefined()
+      expect(panelEntry).toBeDefined()
       expect(mascotEntry).toBeDefined()
       expect(categoryEntry).toMatchObject({
         id: "network-activity",
@@ -393,8 +396,11 @@ describe("@orahako/ui-network-activity", () => {
       await act(async () => {
         sharedStore.actions.setDensity("detailed")
       })
+      expect(
+        renderToStaticMarkup(<ContributionOutlet entry={stripEntry!} slots={slots} i18n={i18n} />)
+      ).toBe("")
       const detailedHtml = renderToStaticMarkup(
-        <ContributionOutlet entry={stripEntry!} slots={slots} i18n={i18n} />
+        <ContributionOutlet entry={panelEntry!} slots={slots} i18n={i18n} />
       )
       expect(detailedHtml).toContain("加载中")
       expect(detailedHtml).toContain("拉取成绩单")
@@ -404,7 +410,7 @@ describe("@orahako/ui-network-activity", () => {
         finishReq2("error")
         sharedStore.actions.setDensity("debug")
       })
-      await dom.render(<ContributionOutlet entry={stripEntry!} slots={slots} i18n={i18n} />)
+      await dom.render(<ContributionOutlet entry={panelEntry!} slots={slots} i18n={i18n} />)
       let finishReq3!: (outcome?: "ok" | "error" | "aborted") => void
       await act(async () => {
         finishReq3 = http.activity.beginRequest("https://jwxt.ysu.edu.cn/grades", "GET")
@@ -423,13 +429,15 @@ describe("@orahako/ui-network-activity", () => {
       scan.report("error")
       const renderStrip = (): string =>
         renderToStaticMarkup(<ContributionOutlet entry={stripEntry!} slots={slots} i18n={i18n} />)
+      const renderPanel = (): string =>
+        renderToStaticMarkup(<ContributionOutlet entry={panelEntry!} slots={slots} i18n={i18n} />)
       // Debug density is still active from above.
-      expect(renderStrip()).toContain("安装示例插件 40%")
+      expect(renderPanel()).toContain("安装示例插件 40%")
 
       await act(async () => {
         sharedStore.actions.setDensity("detailed")
       })
-      const detailedTasks = renderStrip()
+      const detailedTasks = renderPanel()
       expect(detailedTasks).toContain("安装示例插件 40%")
       expect(detailedTasks).toContain("扫描逸夫楼 2/12")
 
@@ -437,6 +445,7 @@ describe("@orahako/ui-network-activity", () => {
       await act(async () => {
         sharedStore.actions.setDensity("compact")
       })
+      await dom.render(<ContributionOutlet entry={stripEntry!} slots={slots} i18n={i18n} />)
       const compactTasks = renderStrip()
       expect(compactTasks).toContain("安装示例插件 40%")
       expect(compactTasks).toContain("+1")
@@ -527,8 +536,10 @@ describe("@orahako/ui-network-activity", () => {
 
       await dom.unmount()
       disposeActivitySlot()
+      disposeHeaderBelowSlot()
       disposeOverlaySlot()
       expect(slots.select("shell.activity")).toHaveLength(0)
+      expect(slots.select("shell.header.below")).toHaveLength(0)
       expect(slots.select("shell.overlay")).toHaveLength(0)
     } finally {
       runtime.dispose()

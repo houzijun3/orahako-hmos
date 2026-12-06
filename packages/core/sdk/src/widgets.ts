@@ -16,7 +16,12 @@ export interface NativeWidgetInfo {
 export interface PluginWidgetService {
   list(): Promise<readonly NativeWidgetInfo[]>
   requestPin(widget: string): Promise<boolean>
-  update(widget: string, snapshot: WidgetSnapshot, settings?: WidgetSettings): Promise<void>
+  update(
+    widget: string,
+    snapshot: WidgetSnapshot,
+    settings?: WidgetSettings,
+    snapshotGroup?: string
+  ): Promise<void>
   updateSettings(widget: string | null, settings: WidgetSettings): Promise<void>
   reconcile(): Promise<void>
   clear(widget?: string): Promise<void>
@@ -71,12 +76,14 @@ export async function updateNativeWidget(
   native: WidgetNativeService,
   widget: string,
   snapshot: WidgetSnapshot,
-  settings?: WidgetSettings
+  settings?: WidgetSettings,
+  snapshotGroup?: string
 ): Promise<void> {
   await invokeWidgetCapability(native, WIDGETS_GENERIC_CAPABILITY, "update", {
     widget,
     snapshot,
     ...(settings ? { settings } : {}),
+    ...(snapshotGroup ? { snapshotGroup } : {}),
   })
 }
 
@@ -117,7 +124,8 @@ export function createWidgetService(native: WidgetNativeService): PluginWidgetSe
   return {
     list: () => listNativeWidgets(native),
     requestPin: (widget) => requestWidgetPin(native, widget),
-    update: (widget, snapshot, settings) => updateNativeWidget(native, widget, snapshot, settings),
+    update: (widget, snapshot, settings, snapshotGroup) =>
+      updateNativeWidget(native, widget, snapshot, settings, snapshotGroup),
     updateSettings: (widget, settings) => updateNativeWidgetSettings(native, widget, settings),
     reconcile: () => reconcileNativeWidgets(native),
     clear: (widget) => clearWidgetDataFromNative(native, widget),
