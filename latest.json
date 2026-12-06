@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "bundleName": "me.uwen.orahako",
-  "versionName": "0.1.5",
-  "versionCode": 6,
-  "sourceCommit": "6134051147cf1e8d83e8d53da95c2971363da637",
+  "versionName": "0.1.6",
+  "versionCode": 7,
+  "sourceCommit": "4031230711a01cea3865aafadb7861a57dbf01f0",
   "artifact": {
-    "name": "orahako-0.15.0-canary.16-harmony-0.1.5-unsigned.hap",
-    "size": 5358529,
-    "sha256": "3908d5cbe9dbaa69dee2ac38a658c6913b24c0b4acdaf9563bfc3b5c9243c781",
+    "name": "orahako-0.15.0-canary.19-harmony-0.1.6-unsigned.hap",
+    "size": 5379141,
+    "sha256": "8d63d0494d9a3b5408cf6530bfd62eaf5fcbf9063b514d16b9a21b017b8dca74",
     "unsigned": true
   },
-  "tag": "hmos-v0.1.5",
-  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.5/orahako-0.15.0-canary.16-harmony-0.1.5-unsigned.hap",
-  "body": "## 更新说明\n\n### 改进\n\n- **同步上游 canary.16**：合入选定的 10 个上游提交，截止 258cfbd73e6590a08098e45968506f7c5c9e0bd5；Harmony 为 0.1.5 / versionCode 6。\n- **安全存储适配**：同步上游原生安全存储重构，鸿蒙继续使用原有 HUKS 加密存储与会话键，不改动已有凭据格式。\n- **依赖与工具链更新**：同步 SDK 0.3.0、Capacitor 9、Next.js 16.5 和相关依赖；Web 与 CI 使用 Node 26，Windows 构建缓存及临时文件统一在 E 盘。\n\nSDK 0.3.0 新增 NativeCompanionService、invokeCapability 与原生安全存储能力常量；鸿蒙桥协议保持 1，最低 SDK 保持 6.1.0(23)。鸿蒙仅在手动检查后下载、校验和保存 HAP，不调用 Android OTA 或安装器。\n\n公开附件为**未签名 HAP**，需要使用自己的开发者证书签名后安装。提供完整 GPL 对应源码、确切提交标识、更新元数据与 SHA-256 校验文件；个人签名包和设备资料不公开上传。\n\n### 验证\n\n598 项单元测试、13 项原生桥契约、类型/架构/格式检查与 Web、ArkTS、HAP 构建通过；浏览器离线启动、语言设置、插件恢复及 HAP 下载/保存回归通过。Android 检查受本机缺少 JDK 21 toolchain 阻碍，未执行成功。按用户要求保留手机 0.1.4，由用户发布后手动测试跨版本更新；本版真机安装及业务恢复尚未验收。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.4...hmos-v0.1.5\n"
+  "tag": "hmos-v0.1.6",
+  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.6/orahako-0.15.0-canary.19-harmony-0.1.6-unsigned.hap",
+  "body": "## 更新说明\n\n### Bug 修复\n\n- **网络面板布局**：详细与调试模式在顶栏下方展开，移动端与桌面端均使用完整内容区宽度。\n- **课表手势**：移除左右切换周次时的触感反馈，减少连续操作时的打扰。\n\n### 改进\n\n- **冷启动与加载**：同步评教缓存和演示数据按需加载，减少进入相关页面时的等待。\n- **同步上游 canary.19**：合入截至 a8f82c7 的 21 个提交，包含 SDK 0.3.1；鸿蒙为 0.1.6 / versionCode 7。\n- **开发环境配置**：构建缓存覆盖改为可选，不限制开发者使用的盘符。\n\n鸿蒙继续仅手动检查、下载、校验和保存 HAP，不自动更新或调用安装器。共享更新器、后台认证与组件接口同步上游，鸿蒙尚未实现的原生能力仍按实际支持情况隐藏。\n\n公开附件为**未签名 HAP**，需使用自己的开发者证书签名后安装。提供完整 GPL 对应源码、确切提交标识、更新元数据与 SHA-256 文件；个人签名包不公开上传。\n\n### 验证\n\n609 项单测、13 项原生桥契约、类型/架构/格式检查、Web/ArkTS/HAP 构建与浏览器回归通过。Android 重试已解决 JDK 21 缺失，但仍缺 Android SDK，检查未成功执行。本轮按用户要求未做手机测试，真机行为未复测。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.5...hmos-v0.1.6\n"
 }
