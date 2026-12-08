@@ -1,4 +1,5 @@
 import type {
+  HttpMethod,
   NetworkActivityCategory,
   NetworkActivityEntry,
   NetworkActivityOutcome,
@@ -246,7 +247,7 @@ export class HttpActivityRecorder implements PluginHttpActivityService {
     }
   }
 
-  beginRequest = (url: string, method: "GET" | "POST"): FinishRequest => {
+  beginRequest = (url: string, method: HttpMethod): FinishRequest => {
     if (this.disposed) return () => {}
     try {
       const startedAt = performance.now()

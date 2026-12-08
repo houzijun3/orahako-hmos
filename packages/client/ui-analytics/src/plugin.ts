@@ -19,6 +19,7 @@ export interface AnalyticsPluginConfig extends PluginConfig {
   readonly endpoint?: string
   readonly appId?: string
   readonly appVersion: string
+  readonly harmonyVersion?: string
 }
 
 export const analyticsConfigSchema = {
@@ -27,6 +28,7 @@ export const analyticsConfigSchema = {
     endpoint: { type: "string", minLength: 1 },
     appId: { type: "string", minLength: 1 },
     appVersion: { type: "string", minLength: 1 },
+    harmonyVersion: { type: "string", minLength: 1 },
   },
   required: ["appVersion"],
   additionalProperties: false,
@@ -35,6 +37,7 @@ export const analyticsConfigSchema = {
 export interface LaunchAnalyticsPayloadInput {
   readonly appId: string
   readonly appVersion: string
+  readonly harmonyVersion?: string
   readonly installationId?: string
   readonly launchId?: string
   readonly occurredAt?: string
@@ -54,6 +57,9 @@ export function buildLaunchAnalyticsPayload(
   return {
     app: input.appId,
     version: input.appVersion,
+    ...(getPlatform() === "harmony" && input.harmonyVersion
+      ? { harmonyVersion: input.harmonyVersion }
+      : {}),
     platform: getPlatform(),
     viewport,
     screen,
@@ -124,6 +130,7 @@ export const analyticsPlugin = definePlugin({
             buildLaunchAnalyticsPayload({
               appId,
               appVersion: config.appVersion,
+              harmonyVersion: config.harmonyVersion,
               installationId,
               launchId,
               occurredAt,

@@ -9,7 +9,13 @@ import { build } from "esbuild"
 import { zipSync } from "fflate"
 import postcss from "postcss"
 import { isJavaScriptPackagePath, parsePluginPackage } from "@orahako/kernel"
-import { PLATFORM_MODULES, validatePluginManifest } from "@orahako/sdk"
+import {
+  pickPluginReleaseMetadata,
+  PLATFORM_MODULES,
+  validatePluginManifest,
+  type PluginManifest,
+  type PluginReleaseMetadata,
+} from "@orahako/sdk"
 
 const require = createRequire(import.meta.url)
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -60,6 +66,9 @@ export interface PackedPlugin {
   output: string
   size: number
   sha256: string
+  manifest: PluginManifest
+  releaseMetadata: PluginReleaseMetadata
+  warnings: string[]
 }
 
 export interface PackPluginOptions {
@@ -69,6 +78,101 @@ export interface PackPluginOptions {
    * shipped inside `@orahako/cli`.
    */
   hostRoot?: string
+  /**
+   * Fail packaging when network disclosure checks detect undisclosed
+   * `transport: "direct"` usage (`customHosts: true` and `hosts` both absent).
+   */
+  strict?: boolean
+}
+
+function stripJavaScriptCommentsPreservingStrings(source: string): string {
+  let result = ""
+  let quote: string | undefined
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i]
+    const next = source[i + 1]
+    if (quote) {
+      result += ch
+      if (ch === "\\" && i + 1 < source.length) {
+        result += source[i + 1]
+        i += 1
+      } else if (ch === quote) {
+        quote = undefined
+      }
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch
+      result += ch
+      continue
+    }
+    if (ch === "/" && next === "/") {
+      i += 2
+      while (i < source.length && source[i] !== "\n") i += 1
+      result += "\n"
+      continue
+    }
+    if (ch === "/" && next === "*") {
+      i += 2
+      while (i + 1 < source.length && !(source[i] === "*" && source[i + 1] === "/")) i += 1
+      i += 1
+      result += " "
+      continue
+    }
+    result += ch
+  }
+  return result
+}
+
+async function checkDirectTransportDisclosure(
+  directory: string,
+  inputFiles: Iterable<string>,
+  manifest: PluginManifest,
+  strict: boolean
+): Promise<string[]> {
+  let usesDirectTransport = false
+  for (const relative of inputFiles) {
+    const normalized = relative.split(path.sep).join("/")
+    if (
+      normalized.startsWith("node_modules/") ||
+      normalized.includes("/node_modules/") ||
+      normalized.startsWith("..")
+    ) {
+      continue
+    }
+    if (!/\.(?:[cm]?[jt]sx?)$/.test(normalized)) continue
+    const absolute = path.resolve(directory, relative)
+    if (!absolute.startsWith(directory + path.sep)) continue
+    const content = await readFile(absolute, "utf8")
+    const stripped = stripJavaScriptCommentsPreservingStrings(content)
+    if (/\btransport\s*:\s*["']direct["']/.test(stripped)) {
+      usesDirectTransport = true
+      break
+    }
+  }
+
+  const warnings: string[] = []
+  const hasFixedHosts = Boolean(manifest.hosts && manifest.hosts.length > 0)
+  const hasCustomHosts = manifest.customHosts === true
+
+  if (usesDirectTransport && !hasCustomHosts) {
+    if (!hasFixedHosts) {
+      const message =
+        'Plugin source sets transport: "direct" without declaring customHosts: true or hosts in manifest.json.'
+      if (strict) throw new Error(message)
+      warnings.push(message)
+    } else {
+      warnings.push(
+        'Plugin source sets transport: "direct" while manifest.json omits customHosts: true. Set customHosts: true if target server hostnames can be configured by users.'
+      )
+    }
+  } else if (hasCustomHosts && !usesDirectTransport) {
+    warnings.push(
+      'manifest.json declares customHosts: true, but bundled source does not set transport: "direct" (Web requests without transport: "direct" route through /api/proxy).'
+    )
+  }
+
+  return warnings
 }
 
 export async function packPlugin(
@@ -138,6 +242,8 @@ export async function packPlugin(
   const assetsDirectory = path.join(directory, "assets")
   if (existsSync(assetsDirectory)) await collectFiles(directory, assetsDirectory, files)
 
+  const bundledInputs = new Set<string>(Object.keys(metafile.inputs))
+
   if (manifest.background) {
     const backgroundSource = [
       "src/background.ts",
@@ -158,16 +264,27 @@ export async function packPlugin(
       platform: "neutral",
       target: ["es2022"],
       write: false,
+      metafile: true,
       minify: true,
       sourcemap: false,
       logLevel: "warning",
     })
+    for (const input of Object.keys(bgBuild.metafile.inputs)) {
+      bundledInputs.add(input)
+    }
     const bgOutput = bgBuild.outputFiles[0]
     if (!bgOutput) {
       throw new Error(`Failed to bundle background entry: ${backgroundSource}`)
     }
     files[manifest.background] = bgOutput.contents
   }
+
+  const warnings = await checkDirectTransportDisclosure(
+    directory,
+    bundledInputs,
+    manifest,
+    options.strict === true
+  )
 
   const utilities = await buildPluginUtilities(directory, options.hostRoot)
   const styles = [...(manifest.styles ?? [])]
@@ -202,6 +319,9 @@ export async function packPlugin(
     output: outputPath,
     size: archive.length,
     sha256,
+    manifest: packagedManifest,
+    releaseMetadata: pickPluginReleaseMetadata(packagedManifest),
+    warnings,
   }
 }
 

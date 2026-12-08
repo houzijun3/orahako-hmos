@@ -7,6 +7,7 @@ import {
   Package,
   Power,
   Puzzle,
+  Server,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -48,7 +49,7 @@ import {
   Spinner,
   useIsMobile,
 } from "@orahako/ui-primitives"
-import { pluginCategory } from "./categories"
+import { pluginCategory, resolveCategoryIconName, resolvePluginCategories } from "./categories"
 import type { PluginManagerActivitySnapshot } from "./controller"
 import type { PluginsDictionary } from "./dictionary"
 import { PluginIcon } from "./market-section"
@@ -240,6 +241,7 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     installedManifest?.hosts && installedManifest.hosts.length > 0
       ? installedManifest.hosts
       : (latestRelease?.hosts ?? [])
+  const displayCustomHosts = installedManifest?.customHosts ?? latestRelease?.customHosts ?? false
   const displayFormFactors = installedManifest?.formFactors ?? latestRelease?.formFactors
   const exclusive = exclusiveFormFactor(displayFormFactors)
 
@@ -293,7 +295,7 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     if (plugin.withdrawn) return
     if (!askConfirmFormFactor(plugin.name, release.formFactors)) return
     const hasDeclaredHosts = Boolean(release.hosts && release.hosts.length > 0)
-    if (hasDeclaredHosts || plugin.trust === "unreviewed") {
+    if (hasDeclaredHosts || Boolean(release.customHosts) || plugin.trust === "unreviewed") {
       setPendingRelease({ plugin, release, mode })
       return
     }
@@ -366,17 +368,24 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
   const minAppVersion = installedManifest?.minAppVersion ?? latestRelease?.minAppVersion
   const platforms = latestRelease?.platforms ?? []
 
+  const categories = resolvePluginCategories(market?.index.categories)
   const category = pluginCategory(
     marketPlugin ??
       installedManifest ?? {
         kind: "feature",
-      }
+      },
+    categories
   )
 
   const summaryContent = (
     <div className={inDialog ? "flex flex-col gap-4" : "flex flex-col gap-4 px-1 pt-1"}>
       <div className="flex items-start gap-3.5">
-        <PluginIcon icon={marketPlugin?.icon} category={category} size="lg" />
+        <PluginIcon
+          icon={marketPlugin?.icon}
+          category={category}
+          iconName={resolveCategoryIconName(category, categories)}
+          size="lg"
+        />
         <div className="min-w-0 flex-1 pt-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <h2 className="text-lg leading-snug font-semibold text-foreground">{displayName}</h2>
@@ -536,16 +545,32 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     <div className={inDialog ? "flex flex-col gap-5" : "flex flex-col gap-6"}>
       {summaryContent}
 
-      {displayHosts.length > 0 && (
+      {(displayHosts.length > 0 || displayCustomHosts) && (
         <SettingsSection title={t("detailSectionHosts")}>
-          <GroupedList inset="edge">
-            {displayHosts.map((host) => (
-              <div key={host} className="flex items-center gap-2.5 px-4 py-3">
-                <Globe className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate font-mono text-xs text-foreground">{host}</span>
+          {displayHosts.length > 0 && (
+            <GroupedList inset="edge">
+              {displayHosts.map((host) => (
+                <div key={host} className="flex items-center gap-2.5 px-4 py-3">
+                  <Globe className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate font-mono text-xs text-foreground">{host}</span>
+                </div>
+              ))}
+            </GroupedList>
+          )}
+          {displayCustomHosts && (
+            <div
+              data-detail-custom-hosts=""
+              className="flex items-start gap-2.5 rounded-2xl bg-primary/10 px-4 py-3 dark:bg-primary/14"
+            >
+              <Server className="mt-0.5 size-4 shrink-0 text-primary" />
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-xs font-medium text-foreground">{t("customHostsLabel")}</div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t("customHostsHint")}
+                </p>
               </div>
-            ))}
-          </GroupedList>
+            </div>
+          )}
           <p className="px-1 text-xs leading-relaxed text-muted-foreground">
             {t("installDialogHostsNote")}
           </p>
@@ -561,6 +586,14 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
             ).map((release, index) => {
               const isCurrent = installedVersion === release.version
               const isLatest = index === 0
+              const releaseHosts =
+                release.hosts && release.hosts.length > 0
+                  ? release.hosts
+                  : isCurrent
+                    ? installedManifest?.hosts
+                    : undefined
+              const releaseCustomHosts =
+                release.customHosts ?? (isCurrent ? installedManifest?.customHosts : undefined)
               const mode: "install" | "update" | "switch" = !installedVersion
                 ? "install"
                 : semver.gt(release.version, installedVersion)
@@ -597,9 +630,9 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
                         {release.changelog}
                       </p>
                     )}
-                    {release.hosts && release.hosts.length > 0 && (
+                    {((releaseHosts && releaseHosts.length > 0) || releaseCustomHosts) && (
                       <div className="mt-2 flex flex-wrap gap-1">
-                        {release.hosts.map((host) => (
+                        {releaseHosts?.map((host) => (
                           <span
                             key={host}
                             className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
@@ -608,6 +641,12 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
                             {host}
                           </span>
                         ))}
+                        {releaseCustomHosts && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary dark:bg-primary/16">
+                            <Server className="size-3" />
+                            {t("customHostsLabel")}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>

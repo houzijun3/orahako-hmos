@@ -55,7 +55,7 @@ scripts/deploy-website.sh                    # 构建 APP_BASE_PATH=/app 并部�
   - `defineStore` 使用 `init: () => ({ ... })`、`persist: { key, mode: "local" | "secure" }` 和对象形态 `actions`（**不是** `initialState`）；同版本持久化反序列化纯对象时会自动与 `init()` 浅合并补齐新增字段，0.x 阶段新增字段无需为了兜底而手写 `version` + `migrate`。
   - `slots.inject(name, callback)` 的回调是**无参函数** `() => { ... }`（不再传入 `slotCtx`）。
   - 原生能力在 manifest 中必须带 `native.` 前缀（如 `native.geolocation@1`，不是 `geolocation@1`）。
-  - 外部网络访问必须在 manifest 中通过 `hosts` 声明，Web 代理白名单同步 `website/edge-functions/api/proxy.js`。
+  - 外部网络访问必须在 manifest 中通过 `hosts` 声明固定域名（Web 代理白名单同步 `website/edge-functions/api/proxy.js`）；连接用户自行配置的外部服务器（如自托管服务）时声明 `customHosts: true` 并在 `ctx.http.send` 中使用 `transport: "direct"`（Web 端直连不经过代理，无需加入代理白名单）。
 - **UI 与路由**：不新增 Next.js 业务文件路由，统一走 `ctx.router` / `ctx.navigation`。组件不接触 `ctx`、业务 React Context、`useSyncExternalStore` 或 `useSWR`，全部通过 `ui-renderer` 四份 Props 与 `@orahako/ui-primitives` 协作。具体视觉/交互规范见 [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md)。
 - **HTTP 与 Provider**：HTTP 中间件通过 `ctx.on("http/request" | "http/response")` 注册，会话使用 JS CookieJar；查询源由 `ctx.query` 提供，不在组件内独立请求或维护缓存。
 - **外部 ZIP 与 Android**：外部 ZIP 必须声明 `apiVersion: 1`，ESM 仅允许相对路径与 `PLATFORM_MODULES`；不要提交 `dist/`、插件打包中间产物或 `website/public/app/`。新原生能力需同步 Kotlin 工厂、`native-companion.json`、模块 manifest、composition 白名单与插件清单。
@@ -71,6 +71,12 @@ scripts/deploy-website.sh                    # 构建 APP_BASE_PATH=/app 并部�
 3. **范围不偷懒**：做全局审计或统一样式改造时，覆盖全部内置插件以及移动端 + 桌面端，不以局部样本代替全局。
 4. **插件发版勿忘版本号**：外部插件有实质改动准备发布时，记得同步递增 `manifest.json` 版本号并跑打包校验。
 5. **统一英文提交信息**：commit 与 PR squash merge 统一使用英文 Conventional Commits（如 `feat(scope): ...`）；合并中文标题的 PR 时必须通过 `--subject` 指定英文提交标题。
+
+## 社区回复建议（Issue / PR）
+
+- 风格上建议中文简明直接、礼貌克制，先说明处理结论或进度（附 commit 或发版可用时机），结尾致谢。
+- 建议不使用 Emoji，需要缓和语气或致谢时可偶尔使用轻量 kaomoji。
+- 拒收或主线重做社区 PR 时，建议先肯定对方的思路与工作量，再简述架构取舍原因；若参考了对方实现，可在 commit 中标注 `Co-authored-by`。
 
 <!-- BEGIN:nextjs-agent-rules -->
 

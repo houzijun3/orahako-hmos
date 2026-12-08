@@ -1,5 +1,13 @@
 import semver from "semver"
-import { isDeclaredHostArray, PLUGIN_API_VERSION, type PluginFormFactor } from "./manifest"
+import {
+  isDeclaredHostArray,
+  MANIFEST_RELEASE_METADATA_FIELDS,
+  pickPluginReleaseMetadata,
+  PLUGIN_API_VERSION,
+  type PluginFormFactor,
+  type PluginManifest,
+  type PluginReleaseMetadata,
+} from "./manifest"
 import { platformFetch, type PluginPlatform } from "./platform"
 
 export type { PluginPlatform } from "./platform"
@@ -10,22 +18,90 @@ export interface MarketplacePluginWithdrawn {
   readonly replacedBy?: string
 }
 
-export interface MarketplaceRelease {
-  version: string
-  apiVersion: number
-  minAppVersion?: string
+export interface MarketplaceRelease extends PluginReleaseMetadata {
   platforms: PluginPlatform[]
-  formFactors?: PluginFormFactor[]
-  nativeCapabilities?: string[]
-  hosts?: string[]
-  inject?: string[]
-  provides?: string[]
-  requires?: Record<string, string>
   zipUrl: string
   sha256: string
   size: number
   publishedAt: string
   changelog?: string
+}
+
+export interface MarketplaceReleasePublishInfo {
+  platforms: PluginPlatform[]
+  zipUrl: string
+  sha256: string
+  size: number
+  publishedAt: string
+  changelog?: string
+}
+
+/**
+ * Build a complete `MarketplaceRelease` directly from a plugin `manifest.json`
+ * and archive publishing metadata so every manifest field (including `hosts`
+ * and `customHosts`) is preserved identically in `plugins.json`.
+ */
+export function createMarketplaceReleaseFromManifest(
+  manifest: PluginManifest,
+  publish: MarketplaceReleasePublishInfo
+): MarketplaceRelease {
+  return {
+    ...pickPluginReleaseMetadata(manifest),
+    platforms: [...publish.platforms],
+    zipUrl: publish.zipUrl,
+    sha256: publish.sha256,
+    size: publish.size,
+    publishedAt: publish.publishedAt,
+    ...(typeof publish.changelog === "string" && publish.changelog.length > 0
+      ? { changelog: publish.changelog }
+      : {}),
+  }
+}
+
+function normalizeComparableFieldValue(
+  field: keyof PluginReleaseMetadata,
+  value: unknown
+): unknown {
+  if (value === undefined) return undefined
+  if (
+    field === "formFactors" ||
+    field === "nativeCapabilities" ||
+    field === "hosts" ||
+    field === "inject" ||
+    field === "provides"
+  ) {
+    if (!Array.isArray(value)) return value
+    if (value.length === 0 && field !== "formFactors") return undefined
+    return [...value].sort()
+  }
+  if (field === "requires") {
+    if (!isPlainRecord(value)) return value
+    const keys = Object.keys(value).sort()
+    if (keys.length === 0) return undefined
+    return Object.fromEntries(keys.map((key) => [key, value[key]]))
+  }
+  return value
+}
+
+/**
+ * Compare every shared manifest/release field between a marketplace release entry
+ * and the packaged `manifest.json`, returning human-readable drift descriptions.
+ */
+export function findReleaseManifestMismatches(
+  release: PluginReleaseMetadata,
+  manifest: PluginManifest
+): string[] {
+  const issues: string[] = []
+  for (const field of MANIFEST_RELEASE_METADATA_FIELDS) {
+    const left = normalizeComparableFieldValue(field, release[field])
+    const right = normalizeComparableFieldValue(field, manifest[field])
+    if (JSON.stringify(left) !== JSON.stringify(right)) {
+      issues.push(
+        `${field} mismatch: release has ${JSON.stringify(release[field])}, manifest has ${JSON.stringify(manifest[field])}`
+      )
+    }
+  }
+  return issues
 }
 
 export interface MarketplacePlugin {
@@ -49,12 +125,21 @@ export interface MarketplaceBundle {
   pluginIds: string[]
 }
 
+/** Localized marketplace category metadata published by the registry. */
+export interface MarketplaceCategory {
+  id: string
+  labels: Record<string, string>
+  icon?: string
+}
+
 export interface MarketplaceIndex {
   schemaVersion: 1
   updatedAt: string
   plugins: MarketplacePlugin[]
   /** Optional so indexes published before bundles existed remain valid. */
   bundles?: MarketplaceBundle[]
+  /** Optional so indexes published before dynamic categories remain valid. */
+  categories?: MarketplaceCategory[]
 }
 
 const MARKET_CACHE_PREFIX = "orahako-plugin-market-cache:"
@@ -313,6 +398,7 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
         (rawRelease.nativeCapabilities !== undefined &&
           !isNonEmptyStringArray(rawRelease.nativeCapabilities)) ||
         (rawRelease.hosts !== undefined && !isDeclaredHostArray(rawRelease.hosts)) ||
+        (rawRelease.customHosts !== undefined && typeof rawRelease.customHosts !== "boolean") ||
         (rawRelease.inject !== undefined && !isNonEmptyStringArray(rawRelease.inject)) ||
         (rawRelease.provides !== undefined && !isNonEmptyStringArray(rawRelease.provides)) ||
         (rawRelease.requires !== undefined && !isSemverRangeRecord(rawRelease.requires)) ||
@@ -341,6 +427,9 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
           ? { nativeCapabilities: [...rawRelease.nativeCapabilities] }
           : {}),
         ...(rawRelease.hosts ? { hosts: [...rawRelease.hosts] } : {}),
+        ...(typeof rawRelease.customHosts === "boolean"
+          ? { customHosts: rawRelease.customHosts }
+          : {}),
         ...(rawRelease.inject ? { inject: [...rawRelease.inject] } : {}),
         ...(rawRelease.provides ? { provides: [...rawRelease.provides] } : {}),
         ...(rawRelease.requires ? { requires: { ...rawRelease.requires } } : {}),
@@ -370,12 +459,15 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
 
   const bundles =
     input.bundles !== undefined ? validateMarketplaceBundles(input.bundles) : undefined
+  const categories =
+    input.categories !== undefined ? validateMarketplaceCategories(input.categories) : undefined
 
   return {
     schemaVersion: 1,
     updatedAt: input.updatedAt,
     plugins,
     ...(bundles !== undefined ? { bundles } : {}),
+    ...(categories !== undefined ? { categories } : {}),
   }
 }
 
@@ -412,6 +504,47 @@ function validateMarketplaceBundles(bundles: unknown): MarketplaceBundle[] {
       name: bundle.name,
       schoolId: bundle.schoolId,
       pluginIds: resolvedPluginIds,
+    })
+  }
+  return validated
+}
+
+function validateMarketplaceCategories(categories: unknown): MarketplaceCategory[] {
+  if (!Array.isArray(categories)) throw new Error("Invalid plugin market categories")
+  const ids = new Set<string>()
+  const validated: MarketplaceCategory[] = []
+  for (const category of categories) {
+    if (
+      !isPlainRecord(category) ||
+      !isNonEmptyString(category.id) ||
+      !isPlainRecord(category.labels)
+    ) {
+      throw new Error("Invalid plugin market category")
+    }
+    const id = category.id.trim()
+    if (ids.has(id)) throw new Error(`Duplicate category id: ${id}`)
+    ids.add(id)
+
+    const labelEntries = Object.entries(category.labels)
+    if (labelEntries.length === 0) {
+      throw new Error(`Invalid labels for category ${id}`)
+    }
+    const labels: Record<string, string> = {}
+    for (const [locale, text] of labelEntries) {
+      if (!isNonEmptyString(locale) || !isNonEmptyString(text)) {
+        throw new Error(`Invalid label "${locale}" for category ${id}`)
+      }
+      labels[locale.trim()] = text.trim()
+    }
+
+    if (category.icon !== undefined && !isNonEmptyString(category.icon)) {
+      throw new Error(`Invalid icon for category ${id}`)
+    }
+
+    validated.push({
+      id,
+      labels,
+      ...(category.icon !== undefined ? { icon: category.icon.trim() } : {}),
     })
   }
   return validated

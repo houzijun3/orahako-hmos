@@ -24,6 +24,7 @@ import {
   type PluginMarketResult,
   type PluginPlatform,
   type PluginUIServiceSnapshot,
+  type RouteLocation,
   type SlotComponent,
   type TranslationKeyOf,
 } from "@orahako/sdk"
@@ -43,13 +44,16 @@ import {
   SettingsSection,
   Spinner,
   Switch,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
   useIsMobile,
 } from "@orahako/ui-primitives"
-import { groupByPluginCategory, pluginCategory, type PluginCategory } from "./categories"
+import {
+  groupByPluginCategory,
+  pluginCategory,
+  resolveCategoryIconName,
+  resolveCategoryLabel,
+  resolvePluginCategories,
+  type PluginCategory,
+} from "./categories"
 import type { PluginManagerActivitySnapshot, PluginManagerTab } from "./controller"
 import { PluginDetailContent } from "./detail-page"
 import type { PluginsDictionary } from "./dictionary"
@@ -58,6 +62,46 @@ import { InstallConfirmDialog, WithdrawnNotice } from "./shared"
 import type { PluginManagerPreferencesStore } from "./store"
 
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
+
+const TAB_ORDER: Readonly<Record<PluginManagerTab, number>> = {
+  discover: 0,
+  categories: 1,
+  installed: 2,
+}
+
+const TAB_TRANSITION_STYLE = `
+@keyframes orahako-pm-tab-next {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes orahako-pm-tab-prev {
+  from {
+    opacity: 0;
+    transform: translate3d(-20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+[data-plugin-tab-transition="next"] {
+  animation: orahako-pm-tab-next 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-plugin-tab-transition="prev"] {
+  animation: orahako-pm-tab-prev 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-tab-transition] {
+    animation: none;
+  }
+}
+`.trim()
 
 export interface PluginsPageInject {
   readonly enablePlugin: (id: string) => Promise<void>
@@ -89,11 +133,15 @@ export interface PluginsPageInject {
   readonly openThemeSettings?: () => void
   readonly openPluginDetail?: (id: string) => void
   readonly setActiveTab?: (tab: PluginManagerTab) => void
+  readonly setSearchOpen?: (open: boolean) => void
+  readonly switchTab?: (tab: PluginManagerTab) => void
+  readonly setHasUpdates?: (hasUpdates: boolean) => void
   readonly isSafeMode: () => boolean
   readonly getPlatform: () => PluginPlatform
   readonly confirmUninstall?: (message: string) => boolean
   readonly registerPullRefresh?: (handler: (() => Promise<void>) | undefined) => void
   readonly hooks: {
+    readonly location: ObservableSource<RouteLocation>
     readonly states: ObservableSource<readonly PluginManagerState[]>
     readonly ui: ObservableSource<PluginUIServiceSnapshot>
     readonly environment: ObservableSource<PluginEnvironmentSnapshot>
@@ -125,18 +173,6 @@ const STATUS_KEYS: Readonly<Record<string, StatusKey>> = {
   starting: "starting",
   disabled: "disabled",
   failed: "failed",
-}
-
-const CATEGORY_LABEL_KEYS: Readonly<
-  Record<PluginCategory, Extract<TranslationKeyOf<PluginsDictionary>, `category.${string}`>>
-> = {
-  appearance: "category.appearance",
-  campus: "category.campus",
-  toybox: "category.toybox",
-  academic: "category.academic",
-  general: "category.general",
-  provider: "category.provider",
-  system: "category.system",
 }
 
 function isSupportedFeature(
@@ -198,16 +234,21 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     openThemeSettings,
     openPluginDetail,
     setActiveTab: setControllerTab,
+    setSearchOpen,
+    switchTab: injectSwitchTab,
+    setHasUpdates,
     isSafeMode,
     getPlatform,
     confirmUninstall,
     registerPullRefresh,
+    useLocation,
     useStates,
     useUi,
     useEnvironment,
     usePreference,
   } = props
 
+  const location = useLocation()
   const states = useStates()
   const uiSnapshot = useUi()
   const environment = useEnvironment()
@@ -229,6 +270,9 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const [marketError, setMarketError] = useState<string | undefined>()
   const [checking, setChecking] = useState(false)
   const [fallbackTab, setFallbackTab] = useState<PluginManagerTab>("installed")
+  const [categoriesInitialCategory, setCategoriesInitialCategory] = useState<
+    PluginCategory | "all"
+  >("all")
   const [pendingInstall, setPendingInstall] = useState<{
     plugin: MarketplacePlugin
     release: MarketplaceRelease
@@ -242,10 +286,42 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const checkingRef = useRef(false)
   const initialFetchUrlRef = useRef<string | undefined>(undefined)
 
-  const { busyId, packages, activeTab: controllerTab } = props.useActivity()
-  const activeTab: PluginManagerTab = setControllerTab ? controllerTab : fallbackTab
-  const setActiveTab = (next: PluginManagerTab): void => {
-    if (setControllerTab) {
+  const { busyId, packages, activeTab: controllerTab, searchOpen } = props.useActivity()
+  const onPluginsRoute =
+    location.route === "plugins" ||
+    (location.pluginId === "orahako.plugin-manager" && (location.pageId ?? "plugins") === "plugins")
+  const rawRouteTab = location.params?.tab
+  const routeTab: PluginManagerTab | undefined =
+    rawRouteTab === "discover" || rawRouteTab === "categories" || rawRouteTab === "installed"
+      ? rawRouteTab
+      : onPluginsRoute
+        ? "installed"
+        : undefined
+  const activeTab: PluginManagerTab = !marketUrl
+    ? "installed"
+    : (routeTab ?? (setControllerTab ? controllerTab : fallbackTab))
+
+  const [tabTransition, setTabTransition] = useState<{
+    readonly tab: PluginManagerTab
+    readonly dir: "next" | "prev" | "none"
+  }>({ tab: activeTab, dir: "none" })
+
+  if (tabTransition.tab !== activeTab) {
+    const dir = TAB_ORDER[activeTab] > TAB_ORDER[tabTransition.tab] ? "next" : "prev"
+    setTabTransition({ tab: activeTab, dir })
+  }
+
+  useEffect(() => {
+    if (tabTransition.dir === "none") return
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, 0)
+    }
+  }, [activeTab, tabTransition.dir])
+
+  const switchTab = (next: PluginManagerTab): void => {
+    if (injectSwitchTab) {
+      injectSwitchTab(next)
+    } else if (setControllerTab) {
       setControllerTab(next)
     } else {
       setFallbackTab(next)
@@ -291,8 +367,10 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     setMarket(marketUrl ? loadCachedPluginMarket(marketUrl) : undefined)
     setMarketOffline(false)
     setMarketError(undefined)
-    if (!marketUrl) setActiveTab("installed")
-  }, [marketUrl])
+    if (!marketUrl) {
+      setControllerTab?.("installed")
+    }
+  }, [marketUrl, setControllerTab])
 
   useEffect(() => {
     void refreshPackages().catch((error) => {
@@ -359,7 +437,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     if (!release) return
     if (!askConfirmFormFactor(plugin.name, release.formFactors)) return
     const hasDeclaredHosts = Boolean(release.hosts && release.hosts.length > 0)
-    if (hasDeclaredHosts || plugin.trust === "unreviewed") {
+    if (hasDeclaredHosts || Boolean(release.customHosts) || plugin.trust === "unreviewed") {
       setPendingInstall({ plugin, release, isUpdate })
       return
     }
@@ -470,12 +548,28 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
       )
     : []
 
+  const hasAvailableUpdates = availableUpdates.length > 0
+  useEffect(() => {
+    setHasUpdates?.(hasAvailableUpdates)
+  }, [hasAvailableUpdates, setHasUpdates])
+
+  useEffect(() => {
+    setControllerTab?.(activeTab)
+    if (activeTab === "installed") {
+      setSearchOpen?.(false)
+    }
+  }, [activeTab, setControllerTab, setSearchOpen])
+
+  const categories = resolvePluginCategories(market?.index.categories)
+
   // External plugins are always visible so users can manage or uninstall anything they installed.
   const visibleRows = showSystemPlugins
     ? rows
-    : rows.filter((row) => row.source === "external" || pluginCategory(row) !== "system")
+    : rows.filter(
+        (row) => row.source === "external" || pluginCategory(row, categories) !== "system"
+      )
 
-  const installedGroups = groupByPluginCategory(visibleRows).map((group) => ({
+  const installedGroups = groupByPluginCategory(visibleRows, categories).map((group) => ({
     id: group.id,
     plugins: [...group.plugins].sort((left, right) => {
       if (left.source === right.source) return 0
@@ -486,7 +580,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const compatibleMarketPlugins =
     market?.index.plugins.filter(
       (plugin) =>
-        pluginCategory(plugin) !== "provider" &&
+        pluginCategory(plugin, categories) !== "provider" &&
         (Boolean(plugin.withdrawn) ||
           Boolean(selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)))
     ) ?? []
@@ -662,6 +756,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
           </div>
           {availableUpdates.map((update) => {
             const isUpdating = installing.includes(update.plugin.id) || busyId === update.plugin.id
+            const updateCategory = pluginCategory(update.plugin, categories)
             return (
               <div
                 key={update.plugin.id}
@@ -675,7 +770,8 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                 >
                   <PluginIcon
                     icon={update.plugin.icon}
-                    category={pluginCategory(update.plugin)}
+                    category={updateCategory}
+                    iconName={resolveCategoryIconName(updateCategory, categories)}
                     size="sm"
                   />
                   <div className="min-w-0 flex-1">
@@ -743,7 +839,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
           installedGroups.map((group) => (
             <SettingsSection
               key={group.id}
-              title={t(CATEGORY_LABEL_KEYS[group.id])}
+              title={resolveCategoryLabel(group.id, locale, categories)}
               data-plugin-group={group.id}
             >
               <GroupedList inset="edge">
@@ -870,65 +966,59 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     </div>
   )
 
-  const marketSection = marketUrl ? (
-    <MarketSection
-      t={t}
-      market={market}
-      marketOffline={marketOffline}
-      marketError={marketError}
-      compatiblePlugins={compatibleMarketPlugins}
-      recommendedBundles={recommendedBundles}
-      installedRows={rows}
-      appVersion={appVersion}
-      platform={platform}
-      nativeCapabilities={nativeCapabilities}
-      busyId={busyId}
-      installing={installing}
-      locked={locked}
-      onInstallRelease={(plugin, isUpdate) => void handleInstallRelease(plugin, isUpdate)}
-      onEnableBundle={(bundle) => void handleEnableBundle(bundle)}
-      onOpenPluginDetail={handleOpenPluginDetail}
-      renderAppearanceAction={renderAppearanceAction}
-    />
-  ) : null
+  const activeMarketView =
+    marketUrl && (activeTab === "discover" || activeTab === "categories") ? (
+      <MarketSection
+        mode={activeTab}
+        initialCategory={activeTab === "categories" ? categoriesInitialCategory : "all"}
+        searchOpen={searchOpen}
+        onSearchOpenChange={(open) => setSearchOpen?.(open)}
+        t={t}
+        locale={locale}
+        market={market}
+        marketOffline={marketOffline}
+        marketError={marketError}
+        compatiblePlugins={compatibleMarketPlugins}
+        recommendedBundles={recommendedBundles}
+        installedRows={rows}
+        availableUpdatesCount={availableUpdates.length}
+        appVersion={appVersion}
+        platform={platform}
+        nativeCapabilities={nativeCapabilities}
+        busyId={busyId}
+        installing={installing}
+        locked={locked}
+        onInstallRelease={(plugin, isUpdate) => void handleInstallRelease(plugin, isUpdate)}
+        onEnableBundle={(bundle) => void handleEnableBundle(bundle)}
+        onOpenPluginDetail={handleOpenPluginDetail}
+        onSwitchToInstalled={() => switchTab("installed")}
+        onOpenCategories={(category) => {
+          setCategoriesInitialCategory(category ?? "all")
+          switchTab("categories")
+        }}
+        renderAppearanceAction={renderAppearanceAction}
+      />
+    ) : null
 
   return (
-    <div className="flex flex-col gap-6">
+    <div
+      className="-mx-1 flex flex-col gap-6 overflow-x-clip px-1"
+      data-plugin-active-tab={activeTab}
+    >
+      <style data-plugin-tab-transition="">{TAB_TRANSITION_STYLE}</style>
       {safeMode && (
         <div className="rounded-2xl bg-amber-500/14 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
           {t("safeMode")}
         </div>
       )}
 
-      {marketUrl ? (
-        <Tabs
-          value={activeTab}
-          onValueChange={(next) => setActiveTab(next === "market" ? "market" : "installed")}
-          className="gap-5"
-        >
-          <TabsList className="w-full">
-            <TabsTrigger value="installed" data-plugin-tab="installed">
-              {t("tabInstalled")}
-              {availableUpdates.length > 0 && (
-                <Badge variant="secondary" className="h-5 rounded-full px-1.5 text-[10px]">
-                  {availableUpdates.length}
-                </Badge>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="market" data-plugin-tab="market">
-              {t("tabMarket")}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="installed" forceMount hidden={activeTab !== "installed"}>
-            {activeTab === "installed" ? installedSection : null}
-          </TabsContent>
-          <TabsContent value="market" forceMount hidden={activeTab !== "market"}>
-            {activeTab === "market" ? marketSection : null}
-          </TabsContent>
-        </Tabs>
-      ) : (
-        installedSection
-      )}
+      <div
+        key={activeTab}
+        data-plugin-tab-panel={activeTab}
+        data-plugin-tab-transition={tabTransition.dir === "none" ? undefined : tabTransition.dir}
+      >
+        {activeMarketView ?? installedSection}
+      </div>
 
       <Dialog
         open={detailPluginId !== null}

@@ -23,6 +23,7 @@ import {
   type PluginHostPreferences,
   type PluginHostPreferenceSnapshot,
   type PluginI18nRegistryService,
+  type PluginI18nService,
   type PluginHttpRegistryService,
   type NetworkTaskHandle,
   type PluginManifest,
@@ -31,6 +32,7 @@ import {
   type PluginRouterService,
   type PluginSettingsService,
   type PluginSlotRegistryService,
+  type PluginTranslations,
   type PluginUIRegistryService,
 } from "@orahako/sdk"
 import { validateCompositionSource, validatePluginConfig } from "./config"
@@ -734,8 +736,13 @@ export class PluginHost {
     const stubComponent = () => null
     return {
       inject: ["ui"],
+      optionalInject: ["i18n"],
       apply: (ctx: Context) => {
+        const i18n = ctx.get("i18n") as PluginI18nService | undefined
         for (const page of lazyPlugin.pages) {
+          if (i18n && isBilingualDictionary(page.dictionary)) {
+            i18n.register(page.dictionary)
+          }
           ctx.ui.registerPage(
             {
               ...page,
@@ -1075,7 +1082,12 @@ export class PluginHost {
             )
           }
         }
-        const disabled = entry.disabled || this.preferences.isPluginDisabled(plugin.manifest.id)
+        if (entry.protected && this.preferences.isPluginDisabled(plugin.manifest.id)) {
+          this.preferences.setPluginDisabled(plugin.manifest.id, false)
+        }
+        const disabled =
+          entry.disabled ||
+          (!entry.protected && this.preferences.isPluginDisabled(plugin.manifest.id))
         if (disabled) this.runtime.stop(plugin.manifest.id)
         else enabledIds.push(entry.id)
       }
@@ -1268,6 +1280,14 @@ async function verifyPackageHash(input: PluginPackageInput, expected: string): P
     byte.toString(16).padStart(2, "0")
   ).join("")
   if (actual !== expected.toLowerCase()) throw new Error("Plugin package SHA-256 mismatch")
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isBilingualDictionary(value: unknown): value is PluginTranslations {
+  return isPlainRecord(value) && (isPlainRecord(value.zh) || isPlainRecord(value.en))
 }
 
 function errorMessage(error: unknown): string {

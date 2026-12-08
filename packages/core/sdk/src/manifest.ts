@@ -18,35 +18,34 @@ export type PlatformModuleSpecifier = (typeof PLATFORM_MODULES)[number]
 export type PluginKind = "runtime" | "provider" | "feature" | "theme" | "shell"
 export type PluginFormFactor = "desktop" | "mobile"
 
-export interface PluginManifest {
-  id: string
-  name: string
+/**
+ * Manifest fields mirrored onto marketplace release entries (`MarketplaceRelease`).
+ * Keeping both interfaces anchored here ensures new disclosure/compatibility fields
+ * (such as `hosts` or `customHosts`) are carried forward together.
+ */
+export const MANIFEST_RELEASE_METADATA_FIELDS = [
+  "version",
+  "apiVersion",
+  "minAppVersion",
+  "formFactors",
+  "nativeCapabilities",
+  "hosts",
+  "customHosts",
+  "inject",
+  "provides",
+  "requires",
+] as const
+
+export type ManifestReleaseMetadataField = (typeof MANIFEST_RELEASE_METADATA_FIELDS)[number]
+
+export interface PluginReleaseMetadata {
   version: string
   apiVersion: number
-  kind: PluginKind
-  entry: string
-  /** Optional standalone headless JS entry executed by `background.tasks@1` (QuickJS). */
-  background?: string
   minAppVersion?: string
-  description?: string
-  author?: string
-  homepage?: string
-  icon?: string
-  styles?: string[]
-  /** Optional UI categories such as academic, campus, provider, or toybox. */
-  categories?: string[]
   /** Optional target form factors (defaults to both desktop and mobile when omitted). */
   formFactors?: PluginFormFactor[]
   /** Harmony external packages must explicitly opt in. */
   platforms?: PluginPlatform[]
-  /** Exact plugin package dependencies and their required SemVer ranges. */
-  requires?: Record<string, string>
-  /** Root services required by this plugin. */
-  inject?: string[]
-  /** Root services supplied by this plugin. */
-  provides?: string[]
-  /** JSON Schema draft-07 object schema validated by the kernel at startup. */
-  configSchema?: Record<string, unknown>
   /** Versioned Android capabilities required by this package, when applicable. */
   nativeCapabilities?: string[]
   /**
@@ -55,6 +54,36 @@ export interface PluginManifest {
    * during installation and used for registry/proxy review; not a sandbox.
    */
   hosts?: string[]
+  /**
+   * Declares that this plugin connects to user-configured external servers
+   * (e.g. self-hosted services) whose hostnames cannot be enumerated in `hosts`.
+   * Informational metadata surfaced during installation; not a network sandbox.
+   */
+  customHosts?: boolean
+  /** Root services required by this plugin. */
+  inject?: string[]
+  /** Root services supplied by this plugin. */
+  provides?: string[]
+  /** Exact plugin package dependencies and their required SemVer ranges. */
+  requires?: Record<string, string>
+}
+
+export interface PluginManifest extends PluginReleaseMetadata {
+  id: string
+  name: string
+  kind: PluginKind
+  entry: string
+  /** Optional standalone headless JS entry executed by `background.tasks@1` (QuickJS). */
+  background?: string
+  description?: string
+  author?: string
+  homepage?: string
+  icon?: string
+  styles?: string[]
+  /** Optional UI categories such as academic, campus, provider, or toybox. */
+  categories?: string[]
+  /** JSON Schema draft-07 object schema validated by the kernel at startup. */
+  configSchema?: Record<string, unknown>
   /** Marks provider-like functionality as always supported; manager protection comes from composition. */
   required?: boolean
   /**
@@ -255,6 +284,9 @@ export function validatePluginManifest(input: unknown): PluginManifest {
   if (input.hosts !== undefined && !isDeclaredHostArray(input.hosts)) {
     issues.push("hosts must be a list of unique lowercase hostnames without scheme, port, or path")
   }
+  if (input.customHosts !== undefined && typeof input.customHosts !== "boolean") {
+    issues.push("customHosts must be a boolean")
+  }
   if (input.configSchema !== undefined && !isPlainRecord(input.configSchema)) {
     issues.push("configSchema must be a JSON Schema object")
   }
@@ -303,6 +335,7 @@ export function validatePluginManifest(input: unknown): PluginManifest {
       ? { nativeCapabilities: [...input.nativeCapabilities] }
       : {}),
     ...(isDeclaredHostArray(input.hosts) ? { hosts: [...input.hosts] } : {}),
+    ...(typeof input.customHosts === "boolean" ? { customHosts: input.customHosts } : {}),
     ...(typeof input.required === "boolean" ? { required: input.required } : {}),
     ...(typeof input.providerIndependent === "boolean"
       ? { providerIndependent: input.providerIndependent }
@@ -310,4 +343,26 @@ export function validatePluginManifest(input: unknown): PluginManifest {
   }
 
   return manifest
+}
+
+/**
+ * Copy all release-relevant metadata fields (`MANIFEST_RELEASE_METADATA_FIELDS`)
+ * from a validated manifest or release into a normalized standalone object so
+ * marketplace index builders never silently drop fields such as `customHosts`.
+ */
+export function pickPluginReleaseMetadata(
+  source: Pick<PluginReleaseMetadata, (typeof MANIFEST_RELEASE_METADATA_FIELDS)[number]>
+): PluginReleaseMetadata {
+  return {
+    version: source.version,
+    apiVersion: source.apiVersion,
+    ...(typeof source.minAppVersion === "string" ? { minAppVersion: source.minAppVersion } : {}),
+    ...(source.formFactors ? { formFactors: [...source.formFactors] } : {}),
+    ...(source.nativeCapabilities ? { nativeCapabilities: [...source.nativeCapabilities] } : {}),
+    ...(source.hosts ? { hosts: [...source.hosts] } : {}),
+    ...(typeof source.customHosts === "boolean" ? { customHosts: source.customHosts } : {}),
+    ...(source.inject ? { inject: [...source.inject] } : {}),
+    ...(source.provides ? { provides: [...source.provides] } : {}),
+    ...(source.requires ? { requires: { ...source.requires } } : {}),
+  }
 }

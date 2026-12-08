@@ -25,6 +25,12 @@ const { composition, plugins } = defaultCompositionSource
 describe("default composition", () => {
   it("advertises only implemented Harmony capabilities and disables Android OTA configuration", () => {
     const source = createDefaultCompositionSource({ deployment: "harmony" })
+    expect(
+      source.composition.plugins.find(({ id }) => id === "orahako.analytics")?.config
+    ).toMatchObject({
+      appVersion: source.appVersion,
+      harmonyVersion: process.env.NEXT_PUBLIC_HARMONY_VERSION,
+    })
     expect(source.composition.nativeCapabilities).toEqual([
       "native.files@1",
       "native.webview@1",
@@ -61,6 +67,7 @@ describe("default composition", () => {
       "native.ota@1",
       "native.webview@1",
       "native.haptics@1",
+      "native.motion@1",
       "native.secure-storage@1",
       "notifications.core@1",
       "background.tasks@1",
@@ -118,6 +125,7 @@ describe("default composition", () => {
     expect(pwaSource.composition.plugins.find(({ id }) => id === "orahako.activation")).toEqual({
       id: "orahako.activation",
       config: { required: true },
+      protected: true,
     })
     expect(pwaSource.plugins.some(({ manifest }) => manifest.id === "orahako.activation")).toBe(
       true
@@ -143,8 +151,10 @@ describe("default composition", () => {
       expect(host.runtime.get("ysu.provider")?.status).toBe("active")
       expect(host.runtime.get("orahako.meter")).toBeUndefined()
       expect(host.runtime.get("orahako.runtime.appearance")?.status).toBe("active")
+      expect(host.runtime.get("orahako.runtime.motion")?.status).toBe("active")
       expect(host.runtime.get("orahako.runtime.native-lifecycle")?.status).toBe("active")
       expect(host.runtime.context.get("appearance")).toBeDefined()
+      expect(host.runtime.context.get("motion")).toBeDefined()
       expect(host.runtime.context.get("schedule")).toBeDefined()
       expect(host.runtime.get("orahako.activation")).toBeUndefined()
       expect(() => host.disable("ysu.provider")).toThrow("protected by the active composition")

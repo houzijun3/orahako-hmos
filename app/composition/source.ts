@@ -105,7 +105,7 @@ const edgeonePwaLayer: CompositionLayer = {
   id: "orahako.default.edgeone-pwa",
   plugins: [
     {
-      insert: [{ id: "orahako.activation", config: { required: true } }],
+      insert: [{ id: "orahako.activation", config: { required: true }, protected: true }],
     },
   ],
 }
@@ -125,9 +125,14 @@ export function createDefaultCompositionSource(
     // Every advertised capability must be backed by this HAP, rather than Android companions.
     composition.nativeCapabilities = ["native.files@1", "native.webview@1", "native.haptics@1"]
     composition.plugins = composition.plugins.map((entry) =>
-      entry.id === "orahako.updater"
-        ? { ...entry, config: { currentVersion: appVersion, enableServiceWorker: false } }
-        : entry
+      entry.id === "orahako.analytics"
+        ? {
+            ...entry,
+            config: { ...entry.config, harmonyVersion: process.env.NEXT_PUBLIC_HARMONY_VERSION },
+          }
+        : entry.id === "orahako.updater"
+          ? { ...entry, config: { currentVersion: appVersion, enableServiceWorker: false } }
+          : entry
     )
   }
   return {

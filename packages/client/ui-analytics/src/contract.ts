@@ -12,6 +12,7 @@ export interface AnalyticsTrackOptions {
 export interface LaunchAnalyticsPayload extends Record<string, unknown> {
   readonly app: string
   readonly version: string
+  readonly harmonyVersion?: string
   readonly platform: string
   readonly viewport: string
   readonly screen: string

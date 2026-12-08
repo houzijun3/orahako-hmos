@@ -108,6 +108,43 @@ describe("PluginHost boot, bundles, and recovery", () => {
     host.dispose()
   })
 
+  it("ignores and clears stale disabled preferences for protected plugins during bootstrap", async () => {
+    const protectedPlugin = definePlugin({
+      manifest: makeManifest("app.protected"),
+      apply: vi.fn(),
+    })
+
+    const preferences = createPluginHostPreferences("test.prefs.protected")
+    preferences.setPluginDisabled("app.protected", true)
+    expect(preferences.isPluginDisabled("app.protected")).toBe(true)
+
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "build-protected-heal",
+        composition: {
+          id: "test.protected.heal",
+          version: 1,
+          defaults: {},
+          plugins: [{ id: "app.protected", protected: true }],
+        },
+        plugins: [protectedPlugin],
+      },
+      {
+        preferences,
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+
+    try {
+      await host.bootstrap()
+      expect(host.runtime.get("app.protected")?.status).toBe("active")
+      expect(preferences.isPluginDisabled("app.protected")).toBe(false)
+    } finally {
+      host.dispose()
+    }
+  })
+
   it("preflights and installs API v1 marketplace bundles in dependency order", async () => {
     const store = new PluginPackageStore({ backend: createMemoryPackageBackend() })
     const host = new PluginHost(
@@ -1635,6 +1672,126 @@ describe("PluginHost boot, bundles, and recovery", () => {
       await host.activatePlugin("app.lazy-feature")
       expect(chunkLoaded).toBe(2)
       expect(realApplied).toBe(1)
+    } finally {
+      await host.dispose()
+    }
+  })
+
+  it("registers lazy page dictionaries into i18n before chunk activation", async () => {
+    const registered: { pluginId: string; translations: unknown }[] = []
+    const disposed: number[] = []
+    let realApplied = 0
+
+    const uiPlugin = definePlugin({
+      manifest: makeManifest("app.ui", { kind: "runtime", provides: ["ui"] }),
+      apply(ctx) {
+        ctx.set("ui", {
+          [SdkNamespace.PLUGIN_SERVICE_SCOPE]: () => ({
+            state: SdkNamespace.createObservableSource({
+              pages: [],
+              navigation: [],
+              themes: [],
+              shells: [],
+            }),
+            getSnapshot: () => ({ pages: [], navigation: [], themes: [], shells: [] }),
+            subscribe: () => () => {},
+            registerPage: () => () => {},
+            registerNavigation: () => () => {},
+            registerTheme: () => () => {},
+            registerShell: () => () => {},
+          }),
+        } as never)
+      },
+    })
+
+    const i18nPlugin = definePlugin({
+      manifest: makeManifest("app.i18n", { kind: "runtime", provides: ["i18n"] }),
+      apply(ctx) {
+        ctx.set("i18n", {
+          [SdkNamespace.PLUGIN_SERVICE_SCOPE]: (
+            c: SdkNamespace.Context,
+            m: SdkNamespace.PluginManifest
+          ) => ({
+            register: (translations: unknown) =>
+              SdkNamespace.trackPluginRegistration(c, () => {
+                const idx = registered.length
+                registered.push({ pluginId: m.id, translations })
+                return () => {
+                  disposed.push(idx)
+                }
+              }),
+          }),
+        } as never)
+      },
+    })
+
+    const stubDict = SdkNamespace.defineDictionary({
+      zh: { nav: "劳动教育", title: "劳动教育" },
+      en: { nav: "Labor Education", title: "Labor Education" },
+    })
+
+    const realFeature = definePlugin({
+      manifest: makeManifest("app.lazy-i18n", { inject: ["ui", "i18n"] }),
+      inject: ["ui", "i18n"] as const,
+      apply(ctx) {
+        realApplied += 1
+        ctx.i18n.register({
+          zh: { nav: "劳动教育", body: "正文" },
+          en: { nav: "Labor Education", body: "Body" },
+        })
+        ctx.ui.registerPage({ id: "index", route: "lazy-i18n" }, () => "REAL")
+      },
+    })
+
+    const lazyFeature = SdkNamespace.defineLazyPlugin({
+      manifest: realFeature.manifest,
+      pages: [{ id: "index", route: "lazy-i18n", title: "劳动教育", dictionary: stubDict }],
+      navigation: [
+        {
+          id: "lazy-i18n",
+          page: "index",
+          title: "劳动教育",
+          titleKey: "nav",
+          icon: () => null,
+          group: "main",
+        },
+      ],
+      load: async () => ({ default: realFeature }),
+    })
+
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-lazy-i18n",
+        composition: {
+          id: "test.lazy-i18n",
+          version: 1,
+          defaults: {},
+          plugins: [
+            { id: uiPlugin.manifest.id, protected: true },
+            { id: i18nPlugin.manifest.id, protected: true },
+            { id: lazyFeature.manifest.id },
+          ],
+        },
+        plugins: [uiPlugin, i18nPlugin, lazyFeature],
+      },
+      {
+        loadPlatformModules: async () => ({ "@orahako/sdk": SdkNamespace }),
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+
+    try {
+      await host.bootstrap()
+      expect(realApplied).toBe(0)
+      expect(registered).toEqual([{ pluginId: "app.lazy-i18n", translations: stubDict }])
+      expect(disposed).toEqual([])
+
+      await host.activatePlugin("app.lazy-i18n")
+      expect(realApplied).toBe(1)
+      expect(disposed).toEqual([0])
+      expect(registered).toHaveLength(2)
+      expect(registered[1]?.pluginId).toBe("app.lazy-i18n")
     } finally {
       await host.dispose()
     }

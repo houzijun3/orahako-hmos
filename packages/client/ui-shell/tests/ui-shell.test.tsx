@@ -775,8 +775,15 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     expect(sidebarContent?.textContent).not.toContain("我的")
     expect(dom.container.findByAttr("data-sidebar-profile-footer")).toBeDefined()
     expect(dom.container.textContent).toContain("COMMUNITY_OVERLAY")
-    // Plugin-scoped mobile bottom nav shows both `社区广场` and `讨论组` tabs while `community.forum` is active!
+    // Plugin-scoped mobile bottom nav AND inline desktop header tabs both show `社区广场` and `讨论组` while `community.forum` is active,
+    // and desktop back button stays hidden on top-level sidebar/tab landing pages!
     expect(dom.container.textContent).toContain("讨论组")
+    const desktopPluginTabs = shellHeader?.findByAttr("data-shell-plugin-tabs")
+    expect(desktopPluginTabs).toBeDefined()
+    expect(desktopPluginTabs?.textContent).toContain("社区广场")
+    expect(desktopPluginTabs?.textContent).toContain("讨论组")
+    expect(desktopPluginTabs?.getAttribute("class")).toContain("md:flex")
+    expect(dom.container.findByAttr("data-shell-desktop-back")).toBeUndefined()
 
     // Theme selection is a single host preference rendered by OrahakoApp, not a shell-local channel.
     await act(async () => {
@@ -790,13 +797,15 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     })
     expect(dom.container.toHtml()).not.toContain("data-plugin-theme")
 
-    // 2. Navigate to fullscreen subpage `chat` -> hides mobile bottom nav & shows back button!
+    // 2. Navigate to fullscreen subpage `chat` -> hides mobile bottom nav & desktop plugin tabs, shows back buttons!
     await act(async () => {
       router.push({ pluginId: "community.forum", pageId: "chat" })
     })
     expect(dom.container.textContent).toContain("FORUM_CHAT:讨论组")
     expect(dom.container.findByAttr("data-shell-back")).toBeDefined()
+    expect(dom.container.findByAttr("data-shell-desktop-back")).toBeDefined()
     expect(dom.container.findByAttr("data-shell-bottom-nav")).toBeUndefined()
+    expect(dom.container.findByAttr("data-shell-plugin-tabs")).toBeUndefined()
     expect(dom.container.textContent).toContain("BACK_LAYER_OPEN")
 
     await act(async () => {
@@ -1000,6 +1009,11 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     await act(async () => {
       router.push({ pluginId: "demo.transition", pageId: "beta" })
     })
+    const shellMain = dom.container.findByAttr("data-shell-main")
+    const mainClasses = (shellMain?.getAttribute("class") ?? "").split(/\s+/)
+    expect(mainClasses).toContain("overflow-clip")
+    expect(mainClasses).not.toContain("md:overflow-auto")
+    expect(mainClasses).not.toContain("overflow-x-hidden")
     const betaOutlet = dom.container.findByAttr("data-shell-page-outlet")
     expect(dom.container.textContent).toContain("PAGE_BETA")
     expect(betaOutlet?.hasAttribute("data-shell-capturing")).toBe(false)

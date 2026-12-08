@@ -5,7 +5,7 @@ import {
   type ObservableSource,
 } from "@orahako/sdk"
 
-export type PluginManagerTab = "installed" | "market"
+export type PluginManagerTab = "installed" | "discover" | "categories"
 
 export interface PluginManagerActivitySnapshot {
   /** Action id currently running through the plugin manager (plugin id, bundle id, "update-all", "sideload"). */
@@ -14,11 +14,14 @@ export interface PluginManagerActivitySnapshot {
   readonly packages: readonly InstalledPluginSummary[]
   /** Active tab preserved across sub-page navigation (e.g. marketplace -> plugin detail -> back). */
   readonly activeTab: PluginManagerTab
+  /** Whether the collapsible marketplace search bar is currently expanded. */
+  readonly searchOpen: boolean
 }
 
 export interface PluginManagerController {
   readonly activity: ObservableSource<PluginManagerActivitySnapshot>
   setActiveTab(tab: PluginManagerTab): void
+  setSearchOpen(open: boolean): void
   refreshPackages(): Promise<readonly InstalledPluginSummary[]>
   runAction(id: string, task: () => Promise<unknown>): Promise<void>
   dispose(): void
@@ -38,6 +41,7 @@ export function createPluginManagerController(options: {
     busyId: null,
     packages: [],
     activeTab: "installed",
+    searchOpen: false,
   })
   let disposed = false
   let prevInstallingCount = installing.getSnapshot().length
@@ -83,9 +87,15 @@ export function createPluginManagerController(options: {
     update({ activeTab: tab })
   }
 
+  const setSearchOpen = (searchOpen: boolean): void => {
+    if (activity.getSnapshot().searchOpen === searchOpen) return
+    update({ searchOpen })
+  }
+
   return {
     activity,
     setActiveTab,
+    setSearchOpen,
     refreshPackages,
     runAction,
     dispose: () => {

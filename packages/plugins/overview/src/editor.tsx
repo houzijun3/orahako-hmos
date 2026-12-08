@@ -30,7 +30,9 @@ import {
   moveOverviewWidget,
   normalizeOverviewLayout,
   pluginOverviewWidgetId,
+  setOverviewWidgetColumn,
   type DynamicOverviewWidget,
+  type OverviewDesktopColumn,
   type OverviewLayout,
   type OverviewRegion,
   type OverviewWidgetId,
@@ -113,27 +115,89 @@ export type OverviewLayoutEditorProps = DerivedComponentProps<
   OverviewEditorInject
 >
 
+const DESKTOP_COLUMN_OPTIONS: readonly OverviewDesktopColumn[] = ["auto", "left", "right", "full"]
+
+export function DesktopColumnSelector({
+  value,
+  onChange,
+  t,
+  compact = false,
+}: {
+  readonly value: OverviewDesktopColumn
+  readonly onChange: (column: OverviewDesktopColumn) => void
+  readonly t: Translator<OverviewDictionary>
+  readonly compact?: boolean
+}) {
+  const labelFor = (col: OverviewDesktopColumn): string => {
+    switch (col) {
+      case "left":
+        return t("layout.columnLeft")
+      case "right":
+        return t("layout.columnRight")
+      case "full":
+        return t("layout.columnFull")
+      default:
+        return t("layout.columnAuto")
+    }
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label={t("layout.desktopColumnLabel")}
+      className="inline-flex items-center gap-0.5 rounded-lg bg-muted/75 p-0.5"
+    >
+      {DESKTOP_COLUMN_OPTIONS.map((col) => {
+        const active = value === col
+        return (
+          <button
+            key={col}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(col)}
+            className={cn(
+              "rounded-md font-medium whitespace-nowrap transition-colors",
+              compact ? "h-6 px-2 text-[11px]" : "h-7 px-2.5 text-xs",
+              active
+                ? "bg-card text-primary shadow-xs dark:bg-primary/16"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {labelFor(col)}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function SortablePreview({
   id,
   title,
   description,
   icon: Icon,
+  region,
+  column,
   first,
   last,
   compact,
   t,
   onMove,
+  onColumnChange,
   onHide,
 }: {
   readonly id: OverviewWidgetId
   readonly title: string
   readonly description: string
   readonly icon: WidgetIcon
+  readonly region: OverviewRegion
+  readonly column: OverviewDesktopColumn
   readonly first: boolean
   readonly last: boolean
   readonly compact: boolean
   readonly t: Translator<OverviewDictionary>
   readonly onMove: (direction: -1 | 1) => void
+  readonly onColumnChange: (column: OverviewDesktopColumn) => void
   readonly onHide: () => void
 }) {
   const {
@@ -229,8 +293,17 @@ function SortablePreview({
           </CardTitle>
           <CardDescription>{description}</CardDescription>
         </CardHeader>
-        <CardContent className="mt-auto">
-          <p className="text-xs text-muted-foreground">{t("layout.preview")}</p>
+        <CardContent className="mt-auto space-y-2">
+          {region === "content" ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">
+                {t("layout.desktopColumnLabel")}
+              </span>
+              <DesktopColumnSelector value={column} onChange={onColumnChange} t={t} compact />
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t("layout.preview")}</p>
+          )}
         </CardContent>
         <CardFooter className="flex-wrap justify-between gap-1">
           <Button
@@ -285,6 +358,7 @@ function EditableRegion({
   metaById,
   t,
   onMove,
+  onColumnChange,
   onHide,
 }: {
   readonly region: OverviewRegion
@@ -293,6 +367,7 @@ function EditableRegion({
   readonly metaById: ReadonlyMap<OverviewWidgetId, ResolvedWidgetMeta>
   readonly t: Translator<OverviewDictionary>
   readonly onMove: (active: OverviewWidgetId, target: OverviewWidgetId) => void
+  readonly onColumnChange: (id: OverviewWidgetId, column: OverviewDesktopColumn) => void
   readonly onHide: (id: OverviewWidgetId) => void
 }) {
   const contextId = useId()
@@ -306,7 +381,9 @@ function EditableRegion({
   const items = layout.items.flatMap((item) => {
     if (!item.visible || item.id === profileLayoutId) return []
     const widget = metaById.get(item.id)
-    return widget?.region === region ? [{ id: item.id, ...widget }] : []
+    return widget?.region === region
+      ? [{ id: item.id, column: item.column ?? ("auto" as OverviewDesktopColumn), ...widget }]
+      : []
   })
 
   const titleFor = (id: string | number): string =>
@@ -364,6 +441,8 @@ function EditableRegion({
                     title={item.title}
                     description={item.description}
                     icon={item.icon}
+                    region={item.region}
+                    column={item.column}
                     first={index === 0}
                     last={index === items.length - 1}
                     compact
@@ -372,6 +451,7 @@ function EditableRegion({
                       const target = items[index + direction]
                       if (target) onMove(item.id, target.id)
                     }}
+                    onColumnChange={(column) => onColumnChange(item.id, column)}
                     onHide={() => onHide(item.id)}
                   />
                 ))}
@@ -385,6 +465,8 @@ function EditableRegion({
                     title={item.title}
                     description={item.description}
                     icon={item.icon}
+                    region={item.region}
+                    column={item.column}
                     first={index === 0}
                     last={index === items.length - 1}
                     compact={false}
@@ -393,6 +475,7 @@ function EditableRegion({
                       const target = items[index + direction]
                       if (target) onMove(item.id, target.id)
                     }}
+                    onColumnChange={(column) => onColumnChange(item.id, column)}
                     onHide={() => onHide(item.id)}
                   />
                 ))}
@@ -416,7 +499,7 @@ function EditableRegion({
   )
 }
 
-function AddLibrary({
+export function AddLibrary({
   layout,
   profileLayoutId,
   metaById,
@@ -645,6 +728,9 @@ function LayoutEditorBody({
           t={t}
           onMove={(active, target) =>
             setDraft((current) => moveOverviewWidget(current, active, target, dynamicWidgets))
+          }
+          onColumnChange={(id, column) =>
+            setDraft((current) => setOverviewWidgetColumn(current, id, column))
           }
           onHide={(id) => setVisibility(id, false)}
         />

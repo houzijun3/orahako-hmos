@@ -18,6 +18,9 @@ const context = await browser.newContext({ locale: "zh-CN", viewport: { width: 4
 const errors = []
 const requests = []
 const httpUrls = []
+const analyticsPayloads = []
+const marketIndex = JSON.parse(fs.readFileSync(path.join(root, "harmony/artifacts/market.json"), "utf8"))
+marketIndex.categories = [{ id: "tool", labels: { zh: "测试工具", en: "Test tools" }, icon: "Wrench" }]
 const nativeCapabilitiesInvoked = []
 const secure = new Map()
 const capabilities = [
@@ -29,7 +32,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
   if (service === "app") {
-    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.6", versionCode: 7 }
+    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.7", versionCode: 8 }
     if (method === "getEnvironmentInfo") return {
       collectedAt: "2026-12-04T12:00:00.000Z",
       sections: [
@@ -72,7 +75,9 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   }
   if (service === "http") {
     httpUrls.push(payload.url)
-    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.7", versionCode: 8, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.7-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.7", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.7/orahako-0.1.7-unsigned.hap" })).toString("base64") }
+    if (payload.url.includes("/ciallo/app")) analyticsPayloads.push(JSON.parse(Buffer.from(payload.bodyBase64, "base64").toString("utf8")))
+    if (payload.url === "https://market.example.test/plugins.json" || payload.url === "https://orahako.welain.com/api/plugins") return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify(marketIndex)).toString("base64") }
+    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.8", versionCode: 9, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.8-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.8", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.8/orahako-0.1.8-unsigned.hap" })).toString("base64") }
     return {
       status: 200,
       url: payload.url,
@@ -139,6 +144,7 @@ try {
   await page.locator('input[type="password"]').waitFor()
   await page.locator("[data-onboarding-wizard]").waitFor({ state: "hidden" })
   await waitForBoot()
+  assert(analyticsPayloads.some(payload => payload.platform === "harmony" && payload.version === "0.15.0-canary.21" && payload.harmonyVersion === "0.1.7"), "Packaged telemetry includes the exact Harmony and Web versions")
   assert(requests.includes("native/describe"))
   assert(requests.includes("secure/getItem"))
   assert.deepEqual(errors, [])
@@ -316,10 +322,40 @@ try {
     path: path.join(root, "harmony/test-results/plugin-desktop.png"),
     fullPage: true,
   })
+  await page.goto("https://orahako.local/?route=plugins")
+  await waitForBoot()
+  await page.locator("[data-plugin-settings-trigger]").click()
+  await page.locator("#plugin-enable-market").click()
+  await page.locator("#plugin-custom-market-url").fill("https://market.example.test/plugins.json")
+  await page.getByRole("button", { name: "保存", exact: true }).click()
+  for (const width of [360, 1366]) for (const dark of [false, true]) {
+    await page.setViewportSize({ width, height: 915 })
+    for (const tab of ["discover", "categories"]) {
+      await page.goto("https://orahako.local/?route=plugins&tab=" + tab)
+      await waitForBoot()
+      await page.getByText("Harmony 插件验证", { exact: true }).first().waitFor()
+      await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark)
+      await page.waitForTimeout(350)
+      assert.equal(await page.getByRole("link", { name: "发现", exact: true }).count(), 1)
+      assert.equal(await page.getByRole("link", { name: "分类", exact: true }).count(), 1)
+      await page.screenshot({ path: path.join(root, "harmony/test-results/market-" + tab + "-" + width + "-" + dark + ".png") })
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    }
+  }
+  await page.locator("[data-plugin-search-trigger]").click()
+  const marketSearch = page.getByPlaceholder("搜索插件名称、简介、作者或分类")
+  await marketSearch.fill("no-such-plugin")
+  await page.getByText("没有匹配的插件", { exact: true }).waitFor()
+  await marketSearch.fill("Harmony")
+  await page.getByText("Harmony 插件验证", { exact: true }).first().waitFor()
+  await page.getByRole("combobox", { name: "排序方式" }).click()
+  await page.getByRole("option", { name: "名称", exact: true }).click()
   assert.deepEqual(errors, [])
   assert(!nativeCapabilitiesInvoked.includes("native.ota"), "Harmony must never invoke Android OTA")
   const report = {
     runtime: "Chromium with mocked native bridge; not a device test",
+    harmonyVersionTelemetry: "pass (mock transport; packaged versions)",
+    marketplaceTabsSearchSort: "pass (360/1366 px; light/dark)",
     manualHapDownloadAndExport: "pass (mocked native transport)",
     offlineLicenseCatalogSearchAndModal: "pass",
     environmentDiagnosticsSearchStatusesAndRefresh: "pass (mocked native collector)",

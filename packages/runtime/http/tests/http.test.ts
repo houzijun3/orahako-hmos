@@ -19,7 +19,10 @@ import { PluginHost, PluginRuntime } from "@orahako/kernel"
 import { StatelessHttpService } from "../src"
 import {
   definePlugin,
+  followRedirects,
   PLUGIN_API_VERSION,
+  ProxyTransportError,
+  type HttpMethod,
   type HttpRequest,
   type HttpResponse,
   type PluginHttpService,
@@ -281,18 +284,27 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
       await runtime.startAndWait(transformInterceptor.manifest.id)
       await runtime.startAndWait(consumer.manifest.id)
 
-      // 1st call: stale token -> 403 -> activationInterceptor clears token, body remains readable
-      const forbiddenResp = await consumerHttp.send({
-        method: "GET",
-        url: "https://jwxt.ysu.edu.cn/jwapp/test#frag",
-        redirect: "manual",
-        proxyTargetInHeader: true,
-      })
+      // 1st call: stale token -> proxy 403 -> activationInterceptor clears token,
+      // transformInterceptor still runs, and send() rejects with ProxyTransportError
+      // while keeping the proxy response body readable on err.response.
+      let proxyErr: unknown
+      try {
+        await consumerHttp.send({
+          method: "GET",
+          url: "https://jwxt.ysu.edu.cn/jwapp/test#frag",
+          redirect: "manual",
+          proxyTargetInHeader: true,
+        })
+      } catch (err) {
+        proxyErr = err
+      }
 
-      expect(forbiddenResp.status).toBe(403)
+      expect(proxyErr).toBeInstanceOf(ProxyTransportError)
+      const typedErr = proxyErr as ProxyTransportError
+      expect(typedErr.status).toBe(403)
       expect(activationToken).toBeNull()
-      expect(forbiddenResp.headers["x-transformed"]).toBe("yes")
-      expect(await forbiddenResp.text()).toContain("ACTIVATION_REQUIRED")
+      expect(typedErr.response.headers["x-transformed"]).toBe("yes")
+      expect(await typedErr.response.text()).toContain("ACTIVATION_REQUIRED")
       expect(order).toEqual([
         "req:ua",
         "req:activation",
@@ -1128,5 +1140,409 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
     expect(fetchInit?.body).toBe(form)
     expect(new Headers(fetchInit?.headers).get("content-type")).toBeNull()
     vi.unstubAllGlobals()
+  })
+
+  it("supports PUT, PATCH, DELETE, and HEAD across Web proxy, Capacitor, and activity recording", async () => {
+    const methods: readonly HttpMethod[] = ["PUT", "PATCH", "DELETE", "HEAD"]
+    const fetchSpy = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response("", { status: 200, headers: { "x-proxy-status": "200" } })
+    )
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const recorder = new HttpActivityRecorder()
+    for (const method of methods) {
+      const done = recorder.beginRequest("https://example.edu/items/1", method)
+      expect(recorder.getSnapshot().active.at(-1)?.method).toBe(method)
+      done("ok")
+      expect(recorder.getSnapshot().history.at(-1)?.method).toBe(method)
+
+      capacitorMocks.isNative = false
+      await executeStatelessTransport({
+        method,
+        url: "https://example.edu/items/1",
+        headers: { Authorization: "Bearer tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "demo" }),
+        redirect: "manual",
+      })
+      const webInit = fetchSpy.mock.calls.at(-1)?.[1]
+      expect(webInit?.method).toBe(method)
+      expect(new Headers(webInit?.headers).get("authorization")).toBe("Bearer tok")
+      if (method === "HEAD") {
+        expect(webInit?.body).toBeUndefined()
+      } else {
+        expect(webInit?.body).toBe(JSON.stringify({ name: "demo" }))
+      }
+
+      capacitorMocks.isNative = true
+      capacitorMocks.request.mockResolvedValueOnce({
+        status: 200,
+        headers: {},
+        data: "",
+        url: "https://example.edu/items/1",
+      })
+      await executeStatelessTransport({
+        method,
+        url: "https://example.edu/items/1",
+        headers: { Authorization: "Bearer tok", "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "demo" }),
+        redirect: "manual",
+      })
+      const nativeOptions = capacitorMocks.request.mock.calls.at(-1)?.[0] as Record<string, unknown>
+      expect(nativeOptions.method).toBe(method)
+      expect((nativeOptions.headers as Record<string, string>).Authorization).toBe("Bearer tok")
+      if (method === "HEAD") {
+        expect("data" in nativeOptions).toBe(false)
+      } else {
+        expect(nativeOptions.data).toBe(JSON.stringify({ name: "demo" }))
+      }
+    }
+
+    recorder.dispose()
+    vi.unstubAllGlobals()
+  })
+
+  it("preserves HEAD on 303 redirects while downgrading PUT/PATCH/DELETE to GET and keeping methods on 307", async () => {
+    const seen: Array<{ method: HttpMethod; hasBody: boolean; contentType?: string }> = []
+
+    const sendHop = async (req: HttpRequest): Promise<HttpResponse> => {
+      seen.push({
+        method: req.method,
+        hasBody: req.body !== undefined,
+        contentType: req.headers?.["Content-Type"],
+      })
+      if (seen.length === 1) {
+        return {
+          status: 303,
+          headers: { location: "https://example.edu/after" },
+          url: req.url,
+          text: async () => "",
+          arrayBuffer: async () => new ArrayBuffer(0),
+        }
+      }
+      return {
+        status: 200,
+        headers: {},
+        url: req.url,
+        text: async () => "ok",
+        arrayBuffer: async () => new ArrayBuffer(0),
+      }
+    }
+
+    await followRedirects(
+      {
+        method: "HEAD",
+        url: "https://example.edu/head",
+        redirect: "follow",
+      },
+      sendHop
+    )
+    expect(seen.map((s) => s.method)).toEqual(["HEAD", "HEAD"])
+
+    seen.length = 0
+    await followRedirects(
+      {
+        method: "PATCH",
+        url: "https://example.edu/item",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ok: true }),
+        redirect: "follow",
+      },
+      sendHop
+    )
+    expect(seen).toEqual([
+      { method: "PATCH", hasBody: true, contentType: "application/json" },
+      { method: "GET", hasBody: false, contentType: undefined },
+    ])
+
+    const seen307: Array<{ method: HttpMethod; hasBody: boolean }> = []
+    await followRedirects(
+      {
+        method: "PUT",
+        url: "https://example.edu/item",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ok: true }),
+        redirect: "follow",
+      },
+      async (req): Promise<HttpResponse> => {
+        seen307.push({ method: req.method, hasBody: req.body !== undefined })
+        if (seen307.length === 1) {
+          return {
+            status: 307,
+            headers: { location: "https://example.edu/item-v2" },
+            url: req.url,
+            text: async () => "",
+            arrayBuffer: async () => new ArrayBuffer(0),
+          }
+        }
+        return {
+          status: 200,
+          headers: {},
+          url: req.url,
+          text: async () => "ok",
+          arrayBuffer: async () => new ArrayBuffer(0),
+        }
+      }
+    )
+    expect(seen307).toEqual([
+      { method: "PUT", hasBody: true },
+      { method: "PUT", hasBody: true },
+    ])
+  })
+
+  it("rejects in-flight Capacitor requests immediately when AbortSignal fires", async () => {
+    capacitorMocks.isNative = true
+    let rejectNative!: (err: Error) => void
+    capacitorMocks.request.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectNative = reject
+        })
+    )
+
+    const controller = new AbortController()
+    const pending = executeStatelessTransport({
+      method: "DELETE",
+      url: "https://example.edu/items/9",
+      signal: controller.signal,
+      redirect: "manual",
+    })
+
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+
+    // Late rejection from CapacitorHttp after abort must not cause an unhandled rejection.
+    rejectNative(new Error("late native failure"))
+    await Promise.resolve()
+  })
+
+  it("skips invoking CapacitorHttp when AbortSignal fires during FormData serialization", async () => {
+    capacitorMocks.isNative = true
+    const controller = new AbortController()
+    const file = new File(["demo"], "demo.txt", { type: "text/plain" })
+    const originalArrayBuffer = file.arrayBuffer.bind(file)
+    file.arrayBuffer = async () => {
+      controller.abort()
+      return originalArrayBuffer()
+    }
+    const form = new FormData()
+    form.entries = function* (): FormDataIterator<[string, FormDataEntryValue]> {
+      yield ["file", file]
+      return undefined
+    }
+
+    await expect(
+      executeStatelessTransport({
+        method: "PUT",
+        url: "https://example.edu/upload",
+        body: form,
+        signal: controller.signal,
+        redirect: "manual",
+      })
+    ).rejects.toMatchObject({ name: "AbortError" })
+
+    expect(capacitorMocks.request).not.toHaveBeenCalled()
+  })
+
+  it("bypasses /api/proxy on Web when transport is 'direct' while preserving pipelines, activity, and Capacitor native transport", async () => {
+    capacitorMocks.isNative = false
+    const fetchSpy = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ ok: true }), {
+          status: 201,
+          headers: { "Content-Type": "application/json", "X-Server": "jukebox" },
+        })
+    )
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const runtime = new PluginRuntime()
+    const seenPipelineUrls: string[] = []
+    let consumerHttp!: PluginHttpService
+
+    const consumerPlugin = definePlugin({
+      manifest: {
+        id: "test.direct.consumer",
+        name: "Direct Consumer",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        inject: ["http"],
+      },
+      inject: ["http"] as const,
+      apply(ctx) {
+        consumerHttp = ctx.http
+        ctx.on("http/request", (req) => {
+          seenPipelineUrls.push(req.url)
+          return req
+        })
+      },
+    })
+
+    try {
+      runtime.register(httpRuntimePlugin, "builtin", { proxyPath: "/api/proxy" })
+      runtime.register(consumerPlugin, "external")
+      runtime.start(httpRuntimePlugin.manifest.id)
+      runtime.start(consumerPlugin.manifest.id)
+
+      const res = await consumerHttp.send({
+        method: "POST",
+        url: "http://192.168.1.50:8080/api/songs#frag",
+        headers: {
+          Authorization: "Bearer secret",
+          "Content-Type": "application/json",
+          Cookie: "sid=1",
+          "User-Agent": "CustomUA",
+          Referer: "https://example.com",
+          Origin: "https://example.com",
+          "X-Proxy-Target": "https://ignored.example",
+        },
+        proxyHeaders: {
+          "X-Gate-Token": "host-secret",
+          "X-Proxy-Target": "https://hijack.example",
+        },
+        body: JSON.stringify({ title: "Track 1" }),
+        redirect: "follow",
+        transport: "direct",
+      })
+
+      expect(res.status).toBe(201)
+      expect(res.headers["x-server"]).toBe("jukebox")
+      expect(await res.text()).toBe(JSON.stringify({ ok: true }))
+      expect(seenPipelineUrls).toEqual(["http://192.168.1.50:8080/api/songs#frag"])
+      expect(consumerHttp.activity.getSnapshot().history.at(-1)).toMatchObject({
+        method: "POST",
+        outcome: "ok",
+      })
+
+      const [calledUrl, calledInit] = fetchSpy.mock.calls[0] ?? []
+      expect(calledUrl).toBe("http://192.168.1.50:8080/api/songs")
+      expect(calledInit?.method).toBe("POST")
+      expect(calledInit?.redirect).toBe("follow")
+      expect(calledInit?.body).toBe(JSON.stringify({ title: "Track 1" }))
+      const sentHeaders = new Headers(calledInit?.headers)
+      expect(sentHeaders.get("authorization")).toBe("Bearer secret")
+      expect(sentHeaders.get("content-type")).toBe("application/json")
+      expect(sentHeaders.get("cookie")).toBeNull()
+      expect(sentHeaders.get("user-agent")).toBeNull()
+      expect(sentHeaders.get("referer")).toBeNull()
+      expect(sentHeaders.get("origin")).toBeNull()
+      expect(sentHeaders.get("x-gate-token")).toBeNull()
+      expect(sentHeaders.get("x-proxy-target")).toBeNull()
+
+      // GET with direct transport never attaches a body.
+      await consumerHttp.send({
+        method: "GET",
+        url: "http://192.168.1.50:8080/api/songs",
+        body: "ignored",
+        redirect: "manual",
+        transport: "direct",
+      })
+      const [, getInit] = fetchSpy.mock.calls[1] ?? []
+      expect(getInit?.body).toBeUndefined()
+      expect(getInit?.redirect).toBe("manual")
+
+      // Native Capacitor builds continue to use CapacitorHttp even with transport: "direct",
+      // and never forward proxyHeaders.
+      capacitorMocks.isNative = true
+      capacitorMocks.request.mockResolvedValueOnce({
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+        data: '{"ok":true}',
+        url: "http://192.168.1.50:8080/api/songs",
+      })
+      const nativeRes = await consumerHttp.send({
+        method: "GET",
+        url: "http://192.168.1.50:8080/api/songs",
+        proxyHeaders: { "X-Gate-Token": "host-secret" },
+        redirect: "manual",
+        transport: "direct",
+      })
+      expect(nativeRes.status).toBe(200)
+      expect(capacitorMocks.request).toHaveBeenCalledTimes(1)
+      expect(capacitorMocks.request.mock.calls[0]?.[0]?.headers).not.toHaveProperty("X-Gate-Token")
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      runtime.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("distinguishes proxy-level errors from upstream responses and allows http/response recovery", async () => {
+    capacitorMocks.isNative = false
+    let recover = false
+    const fetchSpy = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ error: "gateway denied" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        })
+    )
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const runtime = new PluginRuntime()
+    let consumerHttp!: PluginHttpService
+
+    const recoveryPlugin = definePlugin({
+      manifest: {
+        id: "test.proxy.recovery",
+        name: "Proxy Recovery",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        inject: ["http"],
+      },
+      inject: ["http"] as const,
+      apply(ctx) {
+        consumerHttp = ctx.http
+        ctx.on("http/response", (resp): HttpResponse | undefined => {
+          if (!recover || !resp.proxyError) return undefined
+          return {
+            status: 200,
+            headers: { "x-recovered": "true" },
+            url: resp.url,
+            text: async () => "recovered-ok",
+            arrayBuffer: async () => new TextEncoder().encode("recovered-ok").buffer,
+          }
+        })
+      },
+    })
+
+    try {
+      runtime.register(httpRuntimePlugin, "builtin", { proxyPath: "/api/proxy" })
+      runtime.register(recoveryPlugin, "builtin")
+      await runtime.startAndWait(httpRuntimePlugin.manifest.id)
+      await runtime.startAndWait(recoveryPlugin.manifest.id)
+
+      // Unrecovered proxy error rejects with ProxyTransportError and records outcome "error".
+      await expect(
+        consumerHttp.send({
+          method: "GET",
+          url: "https://jwxt.ysu.edu.cn/api/test",
+          proxyHeaders: { "X-Gate": "abc", "X-Proxy-Target": "https://blocked.example" },
+          redirect: "manual",
+        })
+      ).rejects.toMatchObject({ name: "ProxyTransportError", status: 403 })
+      expect(consumerHttp.activity.getSnapshot().history.at(-1)).toMatchObject({
+        outcome: "error",
+      })
+      const sentHeaders = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers)
+      expect(sentHeaders.get("x-gate")).toBe("abc")
+      expect(sentHeaders.get("x-proxy-target")).toBeNull()
+
+      // Recovered response without proxyError resolves normally.
+      recover = true
+      const recovered = await consumerHttp.send({
+        method: "GET",
+        url: "https://jwxt.ysu.edu.cn/api/test",
+        redirect: "manual",
+      })
+      expect(recovered.status).toBe(200)
+      expect(await recovered.text()).toBe("recovered-ok")
+    } finally {
+      runtime.dispose()
+      vi.unstubAllGlobals()
+    }
   })
 })

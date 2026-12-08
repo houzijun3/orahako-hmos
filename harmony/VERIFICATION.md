@@ -370,3 +370,40 @@ harmony-updates 清单提交为 8d0a4aa28ed2c10cf3cf6c35a64c56b30a7f3e5a，版�
 0.1.6/code7，固定指向上述源码与 unsigned HAP。匿名读取公开清单、下载公开 HAP，
 核对 5,379,141 字节及 SHA-256 均通过。验证通过电脑现有代理完成。
 本轮按用户要求未连接、安装或测试手机；真机行为未复测。
+
+## 0.1.7 / versionCode 8 上游同步
+
+2026-12-08，固定合并上游 a8f82c7 之后的 30 个提交，截止
+16609190369bf876e4b0329e8f411085d0c38bd3。Web 为 0.15.0-canary.21，SDK 为 0.3.5；
+包含 canary.21 标签之后的市场、代理与激活修复，不继续追踪移动的 main。
+
+- 同步市场发现/分类/已安装页签、搜索排序、动态分类、桌面布局、总览编辑和课表标记。
+  登录重定向保护、活动会话查询门禁和代理错误处理同步上游。
+- 鸿蒙 HTTP 保留原生单跳传输与 JS CookieJar；覆盖 GET/HEAD/POST/PUT/PATCH/DELETE，
+  GET/HEAD 不发送请求体，忽略代理专用鉴权头，保留目标站 Authorization。
+  direct 配置仍走原生桥，自动跳转继续收集独立 Set-Cookie，不误入 Web/CORS 路径。
+- 匿名启动统计保留 Web version，新增可选 harmonyVersion。版本来自 AppScope 原生
+  清单并由 Next 构建配置注入，同时校验 provenance 一致；仅鸿蒙载荷包含该字段。
+  原有同意开关与端点不变，未同意/关闭统计不发送启动事件。测试使用模拟服务器；
+  浏览器确认实际打包载荷同时为 canary.21 / 0.1.7，未向真实统计服务器发送验收数据。
+- 上游运动服务和 SDK 已合入；未实现鸿蒙 native.motion，不宣称具备原生传感器能力。
+  原生桥协议、HUKS 格式与密钥、会话键及 HAP 更新边界保持不变；不执行 Android OTA、
+  APK 安装、PWA 更新或启动自动更新。HAP 仅手动检查后下载、校验与保存。
+- 冻结依赖安装、全量 Vitest 659/659、原生桥契约 13/13、应用及 packages 类型、
+  48 包架构、只读格式检查通过。ESLint 0 错误，保留上游 plugin-build 测试 1 项警告。
+  上游文件仅作必要的格式归一，未引入无关改动。
+- Web 导出、API 26 ArkTS/HAP 构建、87 份 Web 资源检查与官方本地签名验证通过。
+  编译/目标 SDK 26.0.1、最低 SDK 6.1.0(23)、桥协议 1 不变；保留现有可选能力等警告。
+- Chromium 模拟桥覆盖离线启动、引导与登录页重载、HAP 下载保存、鸣谢、系统信息、
+  语言偏好、ZIP 安装执行恢复、网络面板及新版市场页签/搜索/排序；移动/桌面和深浅色
+  布局通过，无页面异常或 Android OTA 调用。市场夹具和截图仅存在测试目录。
+- Android 使用 E 盘 JDK 21 重试后仍停于本机缺少 Android SDK，
+  verifyNativeComposition/testDebugUnitTest 未成功执行，不以条件跳过冒充通过。
+- Codex 本机执行的缓存/临时目录显式配置并核验为 E:/CodexCache；不改变产品缓存默认值。
+  本轮按用户要求未连接、安装或测试手机；不将电脑模拟结果当作真机通过。
+
+unsigned HAP：5,418,954 字节，SHA-256：
+10eca6f77adc1e1595dd49e291a43c71a5b3cd62293018ed3f92c01c1e25d056。
+本机 signed HAP：5,453,420 字节，SHA-256：
+5a5124f3002ff178fa05595d454feb7f5ef3f6e44ff64bef3bd50ad3ed6e9ac4。
+鸣谢含 422 个生产依赖版本，缺失许可正文 0。个人签名、凭据、设备资料、截图和日志不上传。

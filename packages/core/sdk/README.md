@@ -43,8 +43,8 @@ The manifest must use `apiVersion: 1`:
 lowercase dot-separated segments and `version` is SemVer. `entry`, `background`,
 `styles` and `icon` are safe relative paths inside the ZIP. Optional fields are
 `background`, `description`, `author`, `homepage`, `categories`, `formFactors`,
-`requires`, `provides`, `configSchema`, `nativeCapabilities`, `hosts`, `required`
-and `providerIndependent`.
+`requires`, `provides`, `configSchema`, `nativeCapabilities`, `hosts`, `customHosts`,
+`required` and `providerIndependent`.
 
 The kernel rejects unsafe paths, duplicate files, missing declared files and
 invalid UTF-8 in the manifest. Default limits are 20 MiB for the ZIP, 8 MiB per
@@ -66,6 +66,11 @@ file, 32 MiB total uncompressed, 512 files and 64 KiB for `manifest.json`.
   such as `["seat.ysu.edu.cn"]`) that the plugin communicates with. It is surfaced
   in the install confirmation dialog and plugin detail view for user transparency
   (and Web proxy review); it is informational metadata, not a network sandbox.
+- `customHosts` (`boolean`) declares that the plugin connects to user-configured
+  external servers (such as self-hosted services) whose hostnames cannot be
+  enumerated in `hosts`. Pair it with `transport: "direct"` on `ctx.http.send` so
+  Web builds call the user's CORS-enabled server directly without routing through
+  the host `/api/proxy`.
 - `formFactors` optionally restricts target layouts (`"desktop"` / `"mobile"`).
 - `background` declares an optional standalone headless JS entry bundled as IIFE
   for `background.tasks@1` (QuickJS).
@@ -252,13 +257,14 @@ translation keys.
 
 ## HTTP and native boundaries
 
-Call `ctx.http.send` for platform transport (including `FormData` request bodies)
-and register middleware with `ctx.on("http/request", handler)` or
-`ctx.on("http/response", handler)` in `apply`. Long-running network or download
-tasks can report progress to the shared top-bar activity strip via `ctx.http.activity`.
-Request and response middleware run serially around transport, with the effective
-request supplied to response handlers. Return a replacement value, or `undefined`
-to preserve the current value.
+Call `ctx.http.send` for platform transport (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`,
+`HEAD`, including `FormData` request bodies; pass `transport: "direct"` to bypass
+`/api/proxy` on Web for CORS-enabled user-configured servers) and register middleware
+with `ctx.on("http/request", handler)` or `ctx.on("http/response", handler)` in
+`apply`. Long-running network or download tasks can report progress to the shared
+top-bar activity strip via `ctx.http.activity`. Request and response middleware run
+serially around transport, with the effective request supplied to response handlers.
+Return a replacement value, or `undefined` to preserve the current value.
 
 Use `ctx.native.capabilities` to discover (`list`, `has`), acquire and invoke
 versioned capabilities. `acquire` returns a release function. Handle missing Web
@@ -286,6 +292,33 @@ haptic setting and use AndroidX compatibility mappings on older Android versions
 Use `getHapticsCapabilities()` before presenting device test controls; it returns
 `{ hasVibrator }`, or `null` when the host lacks the capability. The capability
 intentionally exposes neither arbitrary waveforms nor composed vibration presets.
+
+Android hosts also expose `native.motion@1` for permission-free motion sensor
+streaming (`gyroscope`, `accelerometer`, and fused `gameRotationVector` orientation,
+clamped to `>= 16 ms` so it stays below Android 12's 200 Hz high-rate permission
+boundary). Inject the shared `motion` runtime service (`inject: ["motion"]` or
+`optionalInject: ["motion"]`), which multiplexes subscribers over a single native
+lease and automatically pauses sensors when the app moves to the background:
+
+```ts
+const caps = await ctx.motion.getCapabilities()
+if (caps?.hasGameRotationVector) {
+  const sub = ctx.motion.subscribe(
+    (sample) => {
+      if (sample.sensor === "gameRotationVector") {
+        // Drive parallax or tilt feedback from sample.pitch / sample.roll
+      }
+    },
+    { sensors: ["gameRotationVector"], rate: "ui" }
+  )
+  ctx.effect(() => () => sub.stop())
+}
+```
+
+`ctx.motion.getCapabilities()` returns `null` on Web or hosts without
+`native.motion@1` so plugins can cleanly hide or degrade motion-driven effects.
+Declare `"native.motion@1"` in `manifest.nativeCapabilities` only when a plugin
+strictly requires Android motion hardware.
 
 ## External module boundary and packing
 
@@ -335,7 +368,13 @@ pnpm plugin pack packages/plugin-template /tmp/orahako-hello.zip
 
 Marketplace indexes use `schemaVersion: 1`; individual releases declare
 `apiVersion: 1`, `version`, `platforms` (`web`, `android` or `harmony`), `zipUrl`,
-`sha256`, `size`, and `publishedAt` (with optional `minAppVersion`).
+`sha256`, `size`, and `publishedAt` (with optional `minAppVersion`,
+`formFactors`, `nativeCapabilities`, `hosts`, `customHosts`, `inject`,
+`provides`, and `requires`). Always derive those shared release fields from the
+validated `manifest.json` via `pickPluginReleaseMetadata` /
+`createMarketplaceReleaseFromManifest` and verify index parity with
+`findReleaseManifestMismatches` (or `orahako verify-market`) so disclosure flags
+such as `customHosts` cannot drift between the ZIP manifest and `plugins.json`.
 Compatibility filters by API, platform, app version, and native capabilities
 before selecting the highest matching SemVer. To submit a plugin to the
 community marketplace, open a declarative source Pull Request against
@@ -353,7 +392,7 @@ Orahako is in active **0.x** development: host APIs evolve cleanly without carry
 - **Use SemVer prereleases for internal iterations**: `plugin-registry` only accepts stable `MAJOR.MINOR.PATCH` releases (prereleases such as `1.0.2-beta.1` are rejected by CI). Use prereleases for internal/sideload testing, then cut a stable version when submitting to the registry; if a submission skips intermediate numbers (e.g. `1.0.1` → `1.0.4`), summarize all user-visible changes since the previous registry release in `changelog`.
 - **Three core hygiene baselines**:
   1. Never read or mutate other plugins' or host-internal storage keys, cookies, or credentials.
-  2. Declare every contacted external hostname in `hosts`; avoid obfuscated code or hidden build scripts.
+  2. Declare every contacted external hostname in `hosts` (and set `customHosts: true` when connecting to user-configured servers); avoid obfuscated code or hidden build scripts.
   3. Clean up any global DOM nodes, timers, or event listeners inside `ctx.effect` so disabling/uninstalling leaves no residue.
 
 ## HarmonyOS host

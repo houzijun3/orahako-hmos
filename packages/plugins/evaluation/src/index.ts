@@ -142,6 +142,7 @@ export const evaluationPlugin = definePlugin({
         icon: ListChecks,
         region: "content",
         defaultVisible: true,
+        wide: true,
         order: 35,
         slice: "evaluation",
         dictionary: evaluationDictionary,

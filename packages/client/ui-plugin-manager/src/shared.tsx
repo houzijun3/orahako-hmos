@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Globe, ShieldAlert } from "lucide-react"
+import { AlertTriangle, ArrowRight, Globe, Server, ShieldAlert } from "lucide-react"
 import { useState } from "react"
 import type {
   MarketplacePlugin,
@@ -29,6 +29,16 @@ export interface PendingInstallConfirmation {
   readonly isUpdate: boolean
 }
 
+export function UpdatesDot() {
+  return (
+    <span
+      aria-hidden="true"
+      data-plugin-updates-dot=""
+      className="absolute -top-0.5 -right-1 size-2 rounded-full bg-primary ring-2 ring-background"
+    />
+  )
+}
+
 export function InstallConfirmDialog({
   pending,
   locked,
@@ -48,6 +58,16 @@ export function InstallConfirmDialog({
   }
   const active = pending ?? rendered
   const hosts = active?.release.hosts ?? []
+  const customHosts = active?.release.customHosts === true
+  const hasNetworkDisclosure = hosts.length > 0 || customHosts
+  const dialogDescriptionKey: TranslationKeyOf<PluginsDictionary> =
+    hosts.length > 0 && customHosts
+      ? "installDialogHostsAndCustomDesc"
+      : hosts.length > 0
+        ? "installDialogHostsDesc"
+        : customHosts
+          ? "installDialogCustomHostsDesc"
+          : "installDialogUnreviewedDesc"
 
   return (
     <Dialog
@@ -69,9 +89,7 @@ export function InstallConfirmDialog({
                 v{active.release.version}
               </span>
             </DialogTitle>
-            <DialogDescription>
-              {t(hosts.length > 0 ? "installDialogHostsDesc" : "installDialogUnreviewedDesc")}
-            </DialogDescription>
+            <DialogDescription>{t(dialogDescriptionKey)}</DialogDescription>
           </DialogHeader>
           {active.plugin.trust === "unreviewed" && (
             <div
@@ -82,23 +100,37 @@ export function InstallConfirmDialog({
               <span>{t("unreviewedWarning")}</span>
             </div>
           )}
-          {hosts.length > 0 && (
-            <>
-              <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl bg-muted/50 p-3">
-                {hosts.map((host) => (
-                  <li
-                    key={host}
-                    className="flex items-center gap-2 font-mono text-xs text-foreground"
-                  >
-                    <Globe className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="truncate">{host}</span>
-                  </li>
-                ))}
-              </ul>
+          {hasNetworkDisclosure && (
+            <div className="flex flex-col gap-2.5">
+              {hosts.length > 0 && (
+                <ul className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl bg-muted/50 p-3">
+                  {hosts.map((host) => (
+                    <li
+                      key={host}
+                      className="flex items-center gap-2 font-mono text-xs text-foreground"
+                    >
+                      <Globe className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{host}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {customHosts && (
+                <div
+                  data-install-custom-hosts=""
+                  className="flex items-start gap-2.5 rounded-xl bg-primary/10 px-3 py-2.5 text-xs text-foreground dark:bg-primary/14"
+                >
+                  <Server className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-medium">{t("customHostsLabel")}</div>
+                    <p className="leading-relaxed text-muted-foreground">{t("customHostsHint")}</p>
+                  </div>
+                </div>
+              )}
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t("installDialogHostsNote")}
               </p>
-            </>
+            </div>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={onCancel}>

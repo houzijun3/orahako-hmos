@@ -4,7 +4,9 @@ import {
   createDefaultOverviewLayout,
   moveOverviewWidget,
   normalizeOverviewLayout,
+  partitionOverviewDesktopContent,
   pluginOverviewWidgetId,
+  setOverviewWidgetColumn,
   type DynamicOverviewWidget,
 } from "../src"
 
@@ -196,5 +198,46 @@ describe("overview layout plugin widgets", () => {
     expect(
       moveOverviewWidget(uninstalled, "plugin:demo:content-a", "plugin:demo:summary-card")
     ).toEqual(uninstalled)
+  })
+
+  it("preserves desktop column placement and partitions content into full slots and independent lanes", () => {
+    const widA = pluginOverviewWidgetId("demo", "a")
+    const widB = pluginOverviewWidgetId("demo", "b")
+    const widC = pluginOverviewWidgetId("demo", "c")
+    const widWide = pluginOverviewWidgetId("demo", "wide")
+    const widgets: DynamicOverviewWidget[] = [
+      { id: widWide, region: "content", defaultVisible: true, defaultWide: true },
+      { id: widA, region: "content", defaultVisible: true },
+      { id: widB, region: "content", defaultVisible: true },
+      { id: widC, region: "content", defaultVisible: true },
+    ]
+
+    let layout = createDefaultOverviewLayout(widgets)
+    layout = setOverviewWidgetColumn(layout, widC, "right")
+    layout = setOverviewWidgetColumn(layout, widB, "auto")
+    const reparsed = normalizeOverviewLayout(JSON.parse(JSON.stringify(layout)), widgets)
+    expect(reparsed.items.find((i) => i.id === widC)?.column).toBe("right")
+    expect(reparsed.items.find((i) => i.id === widB)?.column).toBeUndefined()
+
+    const entries = [widWide, widA, widB, widC].map((id) => ({ id }))
+    const segments = partitionOverviewDesktopContent(entries, reparsed.items, widgets)
+    expect(segments).toEqual([
+      { kind: "full", entry: { id: widWide } },
+      {
+        kind: "lanes",
+        left: [{ id: widA }],
+        right: [{ id: widB }, { id: widC }],
+      },
+    ])
+
+    // Explicit override can also pull a defaultWide widget into a column
+    const narrowWide = setOverviewWidgetColumn(reparsed, widWide, "left")
+    expect(partitionOverviewDesktopContent(entries, narrowWide.items, widgets)).toEqual([
+      {
+        kind: "lanes",
+        left: [{ id: widWide }, { id: widB }],
+        right: [{ id: widA }, { id: widC }],
+      },
+    ])
   })
 })

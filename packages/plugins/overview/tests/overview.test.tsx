@@ -33,6 +33,7 @@ import {
   type PluginKeyValueStorage,
 } from "@orahako/sdk"
 import {
+  isWidgetSupportedByProvider,
   OVERVIEW_PLUGIN_ID,
   OVERVIEW_PROFILE_WIDGET_ID,
   OVERVIEW_WEEK_SUMMARY_WIDGET_ID,
@@ -116,6 +117,9 @@ class MiniDomNode {
 
   addEventListener(): void {}
   removeEventListener(): void {}
+  closest(): null {
+    return null
+  }
   getBoundingClientRect(): { top: number } {
     return { top: 0 }
   }
@@ -147,10 +151,13 @@ function mountMiniDom(mobile = false) {
   const prevWindow = globalThis.window
   const prevDocument = globalThis.document
   const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT
+  const prevForm = (globalThis as Record<string, unknown>).HTMLFormElement
 
+  class FakeHTMLFormElement {}
   const fakeWin = {
     event: undefined,
     HTMLIFrameElement: class {},
+    HTMLFormElement: FakeHTMLFormElement,
     location: { pathname: "/", search: "", reload: vi.fn() },
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -186,6 +193,7 @@ function mountMiniDom(mobile = false) {
   })
   doc.body = docWithFactories.createElement("body")
   ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+  ;(globalThis as Record<string, unknown>).HTMLFormElement = FakeHTMLFormElement
   ;(globalThis as Record<string, unknown>).window = fakeWin
   ;(globalThis as Record<string, unknown>).document = docWithFactories
 
@@ -204,6 +212,7 @@ function mountMiniDom(mobile = false) {
         root.unmount()
       })
       ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct
+      ;(globalThis as Record<string, unknown>).HTMLFormElement = prevForm
       ;(globalThis as Record<string, unknown>).window = prevWindow
       ;(globalThis as Record<string, unknown>).document = prevDocument
     },
@@ -649,6 +658,313 @@ describe("@orahako/plugin-overview ownership, single store instantiation & keyed
       await registry.triggerRefresh()
       expect(onRefresh).toHaveBeenCalledTimes(1)
     } finally {
+      runtime.dispose()
+    }
+  })
+
+  it("keeps providerIndependent widgets visible under restricted providers and guards missing icon/defaultVisible in the layout editor", async () => {
+    const runtime = new PluginRuntime()
+    runtime.context.set(
+      "storage",
+      new NamespacedStorageService({
+        local: createMemoryStorage(),
+        secure: createMemoryStorage(),
+      })
+    )
+    runtime.context.set("http", new StatelessHttpService())
+
+    const restrictedProvider: SchoolProvider = defineSchoolProvider({
+      id: "restricted-school",
+      name: "受限大学",
+      timeZone: "Asia/Shanghai",
+      supportedPlugins: [OVERVIEW_PLUGIN_ID],
+      slices: {},
+      async initialize() {},
+      async reset() {},
+      async logout() {},
+      async dispose() {},
+      async relogin() {
+        return true
+      },
+    })
+
+    const schoolProvidersPlugin = definePlugin({
+      manifest: {
+        id: "test.restricted-provider",
+        name: "Restricted Provider",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "provider",
+        entry: "index.js",
+        inject: ["providers"],
+      },
+      inject: ["providers"] as const,
+      apply(ctx) {
+        ctx.providers.registerProvider("restricted-school", () => restrictedProvider)
+      },
+    })
+
+    const independentPlugin = definePlugin({
+      manifest: {
+        id: "community.jukebox",
+        name: "Community Jukebox",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        providerIndependent: true,
+        inject: ["overview"],
+      },
+      inject: ["overview"] as const,
+      apply(ctx) {
+        // External plugin omitting optional icon and defaultVisible.
+        ctx.overview.registerWidget(
+          {
+            id: "now-playing",
+            title: "Jukebox Now Playing",
+            region: "content",
+          },
+          () => <div>Playing</div>
+        )
+        ctx.overview.registerWidget(
+          {
+            id: "requires-grades",
+            title: "Needs Grades",
+            icon: () => null,
+            region: "content",
+            defaultVisible: true,
+            slice: "grades",
+          },
+          () => <div>Grades</div>
+        )
+      },
+    })
+
+    try {
+      for (const p of [
+        slotRegistryPlugin,
+        uiRegistryPlugin,
+        settingsRegistryPlugin,
+        i18nRegistryPlugin,
+        routerRuntimePlugin,
+        navigationRuntimePlugin,
+        providerRegistryRuntimePlugin,
+        sessionRuntimePlugin,
+        providerRuntimePlugin,
+        queryRuntimePlugin,
+        schoolProvidersPlugin,
+        overviewPlugin,
+        independentPlugin,
+      ]) {
+        if (p.manifest.id === queryRuntimePlugin.manifest.id) {
+          runtime.register(p, "builtin", { policies: {} })
+        } else if (
+          p.manifest.id === sessionRuntimePlugin.manifest.id ||
+          p.manifest.id === providerRuntimePlugin.manifest.id
+        ) {
+          runtime.register(p, "builtin", { defaultSchoolId: "restricted-school" })
+        } else {
+          runtime.register(p, p === independentPlugin ? "external" : "builtin")
+        }
+        runtime.start(p.manifest.id)
+      }
+
+      const overviewService = runtime.context.get("overview")!
+      const slots = runtime.context.get("slots") as PluginSlotRegistry
+      const settings = runtime.context.get("settings") as PluginSettingsRegistry
+      const i18n = runtime.context.get("i18n") as PluginI18nRegistryService
+      const session = runtime.context.get("session")!
+      const providerRuntime = runtime.context.get("provider")!
+
+      await vi.waitFor(() => expect(session.getSnapshot().hasHydrated).toBe(true))
+      session.setCredential({
+        schoolId: "restricted-school",
+        credential: "ticket",
+        username: "20259999",
+      })
+      await providerRuntime.initialize()
+
+      const nowPlaying = overviewService
+        .getSnapshot()
+        .find((w) => w.pluginId === "community.jukebox" && w.id === "now-playing")!
+      const needsGrades = overviewService
+        .getSnapshot()
+        .find((w) => w.pluginId === "community.jukebox" && w.id === "requires-grades")!
+
+      expect(nowPlaying.providerIndependent).toBe(true)
+      expect(nowPlaying.defaultVisible).toBe(true)
+      expect(nowPlaying.icon).toBeDefined()
+      expect(isWidgetSupportedByProvider(nowPlaying, restrictedProvider)).toBe(true)
+      // Explicit slice requirements still apply even for providerIndependent plugins.
+      expect(isWidgetSupportedByProvider(needsGrades, restrictedProvider)).toBe(false)
+
+      // Layout editor must render without throwing when an external widget omits `icon`.
+      const editorCategory = settings.getSnapshot().find((c) => c.id === "overview")!
+      const editorHtml = renderToStaticMarkup(
+        <ContributionOutlet entry={editorCategory} slots={slots} i18n={i18n} />
+      )
+      expect(editorHtml).toContain("Jukebox Now Playing")
+      expect(editorHtml).not.toContain("Needs Grades")
+    } finally {
+      runtime.dispose()
+    }
+  })
+
+  it("renders independent left/right lanes on desktop and supports live in-place DIY layout customization", async () => {
+    const dom = mountMiniDom(false)
+    activeUnmount = dom.unmount
+
+    const runtime = new PluginRuntime()
+    runtime.context.set(
+      "storage",
+      new NamespacedStorageService({
+        local: createMemoryStorage(),
+        secure: createMemoryStorage(),
+      })
+    )
+    runtime.context.set("http", new StatelessHttpService())
+
+    const independentPlugin = definePlugin({
+      manifest: {
+        id: "test.desktop-diy",
+        name: "Desktop DIY Test",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        providerIndependent: true,
+        inject: ["overview"],
+      },
+      inject: ["overview"] as const,
+      apply(ctx) {
+        ctx.overview.registerWidget(
+          { id: "card-a", title: "Card Alpha", region: "content", order: 10 },
+          () => <div>ALPHA_BODY</div>
+        )
+        ctx.overview.registerWidget(
+          { id: "card-b", title: "Card Beta", region: "content", order: 20 },
+          () => <div>BETA_BODY</div>
+        )
+        ctx.overview.registerWidget(
+          { id: "card-c", title: "Card Gamma", region: "content", order: 30 },
+          () => <div>GAMMA_BODY</div>
+        )
+      },
+    })
+
+    const clickMiniNode = async (node: MiniDomNode | undefined) => {
+      if (!node) throw new Error("Expected clickable node")
+      const key = Object.keys(node).find((k) => k.startsWith("__reactProps$"))
+      const props = key ? (node as unknown as Record<string, Record<string, unknown>>)[key] : {}
+      await act(async () => {
+        if (typeof props?.onClick === "function") {
+          ;(props.onClick as () => void)()
+        }
+      })
+    }
+
+    try {
+      for (const p of [
+        slotRegistryPlugin,
+        uiRegistryPlugin,
+        settingsRegistryPlugin,
+        i18nRegistryPlugin,
+        routerRuntimePlugin,
+        navigationRuntimePlugin,
+        providerRegistryRuntimePlugin,
+        sessionRuntimePlugin,
+        providerRuntimePlugin,
+        queryRuntimePlugin,
+        overviewPlugin,
+        independentPlugin,
+      ]) {
+        if (p.manifest.id === queryRuntimePlugin.manifest.id) {
+          runtime.register(p, "builtin", { policies: {} })
+        } else {
+          runtime.register(p, p === independentPlugin ? "external" : "builtin")
+        }
+        runtime.start(p.manifest.id)
+      }
+
+      const slots = runtime.context.get("slots") as PluginSlotRegistry
+      slots.declare({ name: "shell.header.actions", kind: "list" })
+      const ui = runtime.context.get("ui")!
+      const i18n = runtime.context.get("i18n") as PluginI18nRegistryService
+      const router = runtime.context.get("router")!
+      const session = runtime.context.get("session")!
+
+      await vi.waitFor(() => expect(session.getSnapshot().hasHydrated).toBe(true))
+      router.push({ route: "overview" })
+
+      const overviewPage = ui
+        .getSnapshot()
+        .pages.find((p) => p.pluginId === OVERVIEW_PLUGIN_ID && p.id === "index")!
+      const headerActions = slots
+        .select("shell.header.actions")
+        .find((entry) => entry.pluginId === OVERVIEW_PLUGIN_ID)!
+
+      await dom.render(
+        <div>
+          <header>
+            <ContributionOutlet entry={headerActions} slots={slots} i18n={i18n} />
+          </header>
+          <ContributionOutlet entry={overviewPage} slots={slots} i18n={i18n} />
+        </div>
+      )
+
+      // 3 auto items balance into independent left (A, C) and right (B) lanes
+      const leftLane = findAllNodes(
+        dom.container,
+        (n) => n.attributes.get("data-overview-lane") === "left"
+      )[0]!
+      const rightLane = findAllNodes(
+        dom.container,
+        (n) => n.attributes.get("data-overview-lane") === "right"
+      )[0]!
+      expect(leftLane.textContent).toContain("ALPHA_BODY")
+      expect(leftLane.textContent).toContain("GAMMA_BODY")
+      expect(rightLane.textContent).toContain("BETA_BODY")
+
+      // Enter live DIY edit mode via shell header action button
+      const customizeBtn = findAllNodes(dom.container, (n) =>
+        n.attributes.has("data-overview-customize-btn")
+      )[0]
+      await clickMiniNode(customizeBtn)
+      expect(
+        findAllNodes(dom.container, (n) => n.attributes.has("data-overview-diy-bar"))
+      ).toHaveLength(1)
+
+      // Switch Card Gamma to full-width ("通栏") and save
+      const gammaSection = findAllNodes(
+        dom.container,
+        (n) => n.attributes.get("data-overview-widget") === "plugin:test.desktop-diy:card-c"
+      )[0]!
+      const fullBtn = findAllNodes(
+        gammaSection,
+        (n) => n.tagName === "BUTTON" && n.textContent === "通栏"
+      )[0]
+      await clickMiniNode(fullBtn)
+
+      const diyBar = findAllNodes(dom.container, (n) =>
+        n.attributes.has("data-overview-diy-bar")
+      )[0]!
+      const saveBtn = findAllNodes(
+        diyBar,
+        (n) => n.tagName === "BUTTON" && n.textContent?.includes("保存") === true
+      )[0]
+      await clickMiniNode(saveBtn)
+
+      expect(
+        findAllNodes(dom.container, (n) => n.attributes.has("data-overview-diy-bar"))
+      ).toHaveLength(0)
+      const updatedGamma = findAllNodes(
+        dom.container,
+        (n) => n.attributes.get("data-overview-widget") === "plugin:test.desktop-diy:card-c"
+      )[0]!
+      expect(updatedGamma.attributes.get("data-overview-column")).toBe("full")
+    } finally {
+      activeUnmount = undefined
+      await dom.unmount()
       runtime.dispose()
     }
   })

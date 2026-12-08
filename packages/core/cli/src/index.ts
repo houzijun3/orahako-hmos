@@ -8,3 +8,15 @@ export {
   type PackPluginOptions,
   type PackedPlugin,
 } from "./pack"
+export {
+  buildMarketplaceReleaseFromArchive,
+  inspectPluginArchive,
+  inspectPluginArchiveBytes,
+  verifyMarketIndexAgainstPackages,
+  type InspectedPluginArchive,
+  type MarketPackageInput,
+  type MarketVerificationCheckedRelease,
+  type MarketVerificationIssue,
+  type MarketVerificationResult,
+  type VerifyMarketOptions,
+} from "./market"

@@ -682,7 +682,9 @@ describe("@orahako/plugin-evaluation", () => {
       .getSnapshot()
       .pages.find((entry) => entry.pluginId === OVERVIEW_PLUGIN_ID && entry.id === "index")!
 
-    const headerActions = slots.select("shell.header.actions")[0]!
+    const headerActions = slots
+      .select("shell.header.actions")
+      .find((entry) => entry.pluginId === EVALUATION_PLUGIN_ID)!
     router.push({ route: "grades" })
 
     // Render OverviewPage + EvaluationPage together to verify cross-view invalidation
@@ -871,7 +873,11 @@ describe("@orahako/plugin-evaluation", () => {
     await act(async () => {
       runtime.stop(EVALUATION_PLUGIN_ID)
     })
-    expect(slots.select("shell.header.actions")).toEqual([])
+    expect(
+      slots
+        .select("shell.header.actions")
+        .filter((entry) => entry.pluginId === EVALUATION_PLUGIN_ID)
+    ).toEqual([])
 
     expect(overview.getSnapshot().some((item) => item.pluginId === EVALUATION_PLUGIN_ID)).toBe(
       false

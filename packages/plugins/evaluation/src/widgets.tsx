@@ -16,10 +16,6 @@ import {
   Alert,
   AlertDescription,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   SectionCard,
   Skeleton,
   useIsMobile,
@@ -173,53 +169,38 @@ export const EvaluationSummaryWidget: SlotComponent<EvaluationSummaryWidgetProps
   const compact = useIsMobile()
   const count = (query.data ?? []).filter((task) => isEvaluationTaskActive(task)).length
 
-  if (compact) {
-    return (
-      <a
-        href={evaluationHref}
-        data-overview-evaluation-summary="compact"
-        data-overview-summary-item=""
-        onClick={(event) => handleSpaClick(event, openEvaluation)}
-        className="flex min-w-0 flex-col gap-0.5 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {query.data === undefined && query.isLoading ? (
-          <Skeleton className="h-5 w-10" aria-label={t("widget.loading")} />
-        ) : query.data === undefined ? (
-          <span className="text-sm text-muted-foreground">{t("widget.unavailableShort")}</span>
-        ) : (
-          <span className="text-[15px] leading-snug font-semibold text-foreground tabular-nums">
-            {count}
-          </span>
-        )}
-        <span data-overview-summary-label="" className="truncate text-xs text-muted-foreground">
-          {t("widget.summaryTitle")}
-        </span>
-      </a>
-    )
-  }
-
   return (
-    <Card data-overview-evaluation-summary="card" size="sm">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ClipboardCheck className="size-4 shrink-0 text-primary" />
-          {t("widget.summaryTitle")}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <WidgetQueryState query={query} t={t}>
-          <a
-            href={evaluationHref}
-            onClick={(event) => handleSpaClick(event, openEvaluation)}
-            className="flex flex-col gap-1 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span className="text-2xl font-semibold tabular-nums">{count}</span>
-            <span className="text-xs text-muted-foreground">
-              {t(count > 0 ? "evaluation.pendingTasks" : "evaluation.noTasks")}
-            </span>
-          </a>
-        </WidgetQueryState>
-      </CardContent>
-    </Card>
+    <a
+      href={evaluationHref}
+      data-overview-evaluation-summary={compact ? "compact" : "inline"}
+      data-overview-summary-item=""
+      onClick={(event) => handleSpaClick(event, openEvaluation)}
+      className="flex min-w-0 flex-col gap-0.5 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {query.data === undefined && query.isLoading ? (
+        <Skeleton className={compact ? "h-5 w-10" : "h-6 w-12"} aria-label={t("widget.loading")} />
+      ) : query.data === undefined ? (
+        <span className="text-sm text-muted-foreground">{t("widget.unavailableShort")}</span>
+      ) : (
+        <span
+          className={
+            compact
+              ? "text-[15px] leading-snug font-semibold text-foreground tabular-nums"
+              : "text-lg leading-snug font-semibold text-foreground tabular-nums"
+          }
+        >
+          {count}
+        </span>
+      )}
+      <span
+        data-overview-summary-label=""
+        title={
+          !compact ? t(count > 0 ? "evaluation.pendingTasks" : "evaluation.noTasks") : undefined
+        }
+        className="truncate text-xs text-muted-foreground"
+      >
+        {t("widget.summaryTitle")}
+      </span>
+    </a>
   )
 }

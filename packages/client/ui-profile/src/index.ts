@@ -157,6 +157,7 @@ export const uiProfilePlugin = definePlugin<
       noticesAbort?.abort()
       noticesAbort = null
     })
+    ctx.i18n.register(profileDictionary)
     const store = profileStore.create(ctx.storage)
     const media = new AvatarMediaController({
       isNative: () => ctx.native.isNative,

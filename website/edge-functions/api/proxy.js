@@ -6,7 +6,7 @@
  * 再将上游响应重组返回。
  *
  * 协议：
- *   请求  GET/POST /api/proxy?url=<encodeURIComponent(上游完整 URL)>
+ *   请求  GET/POST/PUT/PATCH/DELETE/HEAD /api/proxy?url=<encodeURIComponent(上游完整 URL)>
  *         或 /api/proxy + x-proxy-target（含凭据时使用，避免进入请求日志）
  *   头部映射（客户端 → 上游）：
  *     x-proxy-cookie  → Cookie      （客户端 JS cookie jar 序列化）
@@ -193,9 +193,9 @@ function preflightResponse(origin) {
     status: 204,
     headers: {
       ...corsHeaders(origin),
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
       'Access-Control-Allow-Headers':
-        'Content-Type, X-Requested-With, X-Proxy-Cookie, X-Proxy-Ua, X-Proxy-Referer, X-Proxy-Origin, X-Proxy-Target, X-Proxy-Manual-Redirect, X-Activation',
+        'Authorization, Content-Type, X-Requested-With, X-Proxy-Cookie, X-Proxy-Ua, X-Proxy-Referer, X-Proxy-Origin, X-Proxy-Target, X-Proxy-Manual-Redirect, X-Activation',
       'Access-Control-Max-Age': '86400',
     },
   });
@@ -308,8 +308,11 @@ export async function onRequest({ request, env }) {
     return errorResponse(502, 'upstream fetch failed', origin);
   }
 
-  // 运行时读取 body 即完成解压，因此编码/长度类头部不可透传
-  const upstreamBody = await upstream.arrayBuffer();
+  // HEAD 及 204/304/205 不携带响应体；其余状态读取 body 即完成解压，
+  // 因此编码/长度类头部不可透传。
+  const status = upstream.status;
+  const nullBody = request.method === 'HEAD' || status === 204 || status === 304 || status === 205;
+  const upstreamBody = nullBody ? null : await upstream.arrayBuffer();
 
   // ── 重组响应 ──────────────────────────────────────────────────────────
   const headers = new Headers();
@@ -333,8 +336,5 @@ export async function onRequest({ request, env }) {
     headers.set('Access-Control-Expose-Headers', '*');
   }
 
-  // 204/304/205 不允许携带 body
-  const status = upstream.status;
-  const nullBody = status === 204 || status === 304 || status === 205;
-  return new Response(nullBody ? null : upstreamBody, { status: 200, headers });
+  return new Response(upstreamBody, { status: 200, headers });
 }

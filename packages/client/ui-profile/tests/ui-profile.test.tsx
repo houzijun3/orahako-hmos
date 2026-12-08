@@ -412,6 +412,9 @@ describe("@orahako/ui-profile", () => {
     await host.bootstrap()
     const router = host.runtime.context.get("router") as PluginRouter
 
+    expect(host.i18n?.translate(PROFILE_PLUGIN_ID, "nav.me", "en")).toBe("Me")
+    expect(host.i18n?.translate(PROFILE_PLUGIN_ID, "nav.me", "zh")).toBe("我的")
+
     // 1. Root `/` resolves primary page `me` (since me has primary: true) + sidebar footer!
     await dom.render(<OrahakoApp host={host} />)
     expect(router.current.getSnapshot().href).toBe("/?plugin=orahako.profile&page=me")

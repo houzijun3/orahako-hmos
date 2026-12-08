@@ -4,8 +4,9 @@ import path from "node:path"
 import { unzipSync } from "fflate"
 import postcss from "postcss"
 import { afterEach, describe, expect, it } from "vitest"
-import type { PluginManifest } from "@orahako/sdk"
-import { PLUGIN_TAILWIND_STYLESHEET, packPlugin } from "./plugin-build"
+import { verifyMarketIndexAgainstPackages } from "@orahako/cli"
+import { createMarketplaceReleaseFromManifest, type PluginManifest } from "@orahako/sdk"
+import { PLUGIN_TAILWIND_STYLESHEET, packPlugin, type PackPluginOptions } from "./plugin-build"
 
 const created: string[] = []
 
@@ -16,7 +17,11 @@ afterEach(async () => {
 })
 
 /** Build a throwaway plugin directory and return its unpacked ZIP contents. */
-async function packFixture(manifest: Partial<PluginManifest>, sources: Record<string, string>) {
+async function packFixture(
+  manifest: Partial<PluginManifest>,
+  sources: Record<string, string>,
+  options: Omit<PackPluginOptions, "hostRoot"> = {}
+) {
   const directory = await mkdtemp(path.join(tmpdir(), "orahako-plugin-"))
   created.push(directory)
   const base: PluginManifest = {
@@ -35,10 +40,11 @@ async function packFixture(manifest: Partial<PluginManifest>, sources: Record<st
     await writeFile(target, content)
   }
 
-  const { output } = await packPlugin(directory, path.join(directory, "plugin.zip"))
-  const files = unzipSync(await readFile(output))
+  const packed = await packPlugin(directory, path.join(directory, "plugin.zip"), options)
+  const files = unzipSync(await readFile(packed.output))
   const read = (file: string) => new TextDecoder().decode(files[file])
   return {
+    packed,
     files,
     manifest: JSON.parse(read("manifest.json")) as PluginManifest,
     read,
@@ -206,5 +212,93 @@ describe("plugin packaging styles", () => {
     expect(manifest.styles).toEqual(["dist/index.css"])
     expect(files[PLUGIN_TAILWIND_STYLESHEET]).toBeUndefined()
     expect(read("dist/index.css")).toContain("@keyframes plugin-fade")
+  })
+
+  it("checks direct transport against customHosts and verifies marketplace index parity", async () => {
+    const directSource = [
+      "export async function ping(ctx: { http: { send: (req: unknown) => Promise<unknown> } }) {",
+      '  return ctx.http.send({ url: "https://example.invalid/api", transport: "direct" })',
+      "}",
+      "export default { apply() {} }",
+    ].join("\n")
+
+    const { packed: warned } = await packFixture({}, { "src/index.ts": directSource })
+    expect(warned.warnings).toHaveLength(1)
+    expect(warned.warnings[0]).toContain('transport: "direct"')
+
+    await expect(
+      packFixture({}, { "src/index.ts": directSource }, { strict: true })
+    ).rejects.toThrow(/transport: "direct"/)
+
+    const { packed: valid } = await packFixture(
+      { customHosts: true, hosts: ["music.163.com"] },
+      { "src/index.ts": directSource },
+      { strict: true }
+    )
+    expect(valid.warnings).toEqual([])
+    expect(valid.releaseMetadata.customHosts).toBe(true)
+    expect(valid.releaseMetadata.hosts).toEqual(["music.163.com"])
+
+    const release = createMarketplaceReleaseFromManifest(valid.manifest, {
+      platforms: ["web"],
+      zipUrl: "https://market.example.com/test.sample-1.0.0.zip",
+      sha256: valid.sha256,
+      size: valid.size,
+      publishedAt: "2026-12-06T00:00:00Z",
+    })
+
+    const matched = await verifyMarketIndexAgainstPackages(
+      {
+        schemaVersion: 1,
+        updatedAt: "2026-12-06T00:00:00Z",
+        plugins: [
+          {
+            id: valid.id,
+            name: valid.manifest.name,
+            summary: "Sample",
+            author: "Test",
+            trust: "verified",
+            categories: ["toybox"],
+            versions: [release],
+          },
+        ],
+      },
+      [valid.output]
+    )
+    expect(matched.issues).toEqual([])
+    expect(matched.checked).toHaveLength(1)
+
+    const { customHosts: _omitted, ...driftedRelease } = release
+    const drifted = await verifyMarketIndexAgainstPackages(
+      {
+        schemaVersion: 1,
+        updatedAt: "2026-12-06T00:00:00Z",
+        plugins: [
+          {
+            id: valid.id,
+            name: valid.manifest.name,
+            summary: "Sample",
+            author: "Test",
+            trust: "verified",
+            categories: ["toybox"],
+            versions: [driftedRelease],
+          },
+        ],
+      },
+      [valid.output]
+    )
+    expect(drifted.issues).toHaveLength(1)
+    expect(drifted.issues[0]?.message).toContain("customHosts mismatch")
+
+    // Comments mentioning transport: "direct" must not trigger warnings.
+    const { packed: commentedOnly } = await packFixture(
+      {},
+      {
+        "src/index.ts":
+          '// ctx.http.send({ url: "https://example.invalid", transport: "direct" })\nexport default null',
+      },
+      { strict: true }
+    )
+    expect(commentedOnly.warnings).toEqual([])
   })
 })

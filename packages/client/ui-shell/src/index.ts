@@ -312,7 +312,7 @@ export const uiShellPlugin = definePlugin<
         },
       })
 
-      const { tabs: mobileTabs } = buildMobileBottomTabs({
+      const { scope: mobileTabScope, tabs: mobileTabs } = buildMobileBottomTabs({
         navigation: ctx.navigation,
         pages: uiSnapshot.pages,
         activePage,
@@ -328,6 +328,20 @@ export const uiShellPlugin = definePlugin<
           })
         },
       })
+      const pluginTabs = mobileTabScope === "plugin" ? mobileTabs : []
+
+      const isDesktopSidebarEntry = Boolean(
+        activePage &&
+        appNav.some(
+          (item) =>
+            item.sidebar !== false &&
+            item.pluginId === activePage.pluginId &&
+            item.page === activePage.id
+        )
+      )
+      const isVisiblePluginTab =
+        !fullscreen && pluginTabs.length > 1 && pluginTabs.some((tab) => tab.isActive)
+      const showDesktopBack = showBack && !isDesktopSidebarEntry && !isVisiblePluginTab
 
       const showMobileThemeToggle = Boolean(
         activePage?.primary &&
@@ -343,12 +357,14 @@ export const uiShellPlugin = definePlugin<
         activePage,
         pageTitle,
         showBack,
+        showDesktopBack,
         showMobileThemeToggle,
         fullscreen,
         routeKey,
         mainGroups,
         accountItems,
         mobileTabs,
+        pluginTabs,
       }
     }
 

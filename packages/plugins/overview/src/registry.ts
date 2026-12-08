@@ -25,6 +25,7 @@ import {
   type StoreDefinition,
   type StoreInstance,
 } from "@orahako/sdk"
+import { LayoutDashboard } from "lucide-react"
 import "./slots"
 
 const DEFAULT_WIDGET_ORDER = 100
@@ -241,13 +242,15 @@ export class OverviewRegistry implements OverviewService, ScopedPluginService<Ov
     const contribution: OverviewWidgetContribution = {
       id: spec.id,
       pluginId,
+      ...(manifest?.providerIndependent === true ? { providerIndependent: true } : {}),
       ...(spec.title !== undefined ? { title: spec.title } : {}),
       ...(spec.titleKey !== undefined ? { titleKey: spec.titleKey } : {}),
       ...(spec.description !== undefined ? { description: spec.description } : {}),
       ...(spec.descriptionKey !== undefined ? { descriptionKey: spec.descriptionKey } : {}),
-      icon: spec.icon,
+      icon: spec.icon ?? LayoutDashboard,
       region: spec.region,
-      defaultVisible: spec.defaultVisible,
+      defaultVisible: spec.defaultVisible ?? true,
+      ...(spec.wide === true ? { wide: true } : {}),
       ...(spec.order !== undefined ? { order: spec.order } : {}),
       ...(spec.slice !== undefined ? { slice: spec.slice } : {}),
       ...(spec.capability !== undefined ? { capability: spec.capability } : {}),

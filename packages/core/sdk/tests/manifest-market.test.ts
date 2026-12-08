@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
 import {
+  createMarketplaceReleaseFromManifest,
   findAvailableUpdates,
+  findReleaseManifestMismatches,
   isAppVersionCompatible,
   loadPluginMarket,
+  pickPluginReleaseMetadata,
   PLATFORM_MODULES,
   PLUGIN_API_VERSION,
   PluginManifestError,
@@ -210,6 +213,45 @@ describe("marketplace index validation & v1 release selection", () => {
           plugins: [{ ...mixedPlugin, trust: invalidTrust }],
         })
       ).toThrow("Invalid plugin market entry")
+    }
+  })
+
+  it("validates optional marketplace categories and rejects malformed entries", () => {
+    const parsed = validateMarketplaceIndex({
+      ...marketJson,
+      categories: [
+        {
+          id: "redshitone",
+          labels: { zh: "赤石科技", en: "Redshitone Tech" },
+          icon: "zap",
+        },
+      ],
+    })
+    expect(parsed.categories).toEqual([
+      {
+        id: "redshitone",
+        labels: { zh: "赤石科技", en: "Redshitone Tech" },
+        icon: "zap",
+      },
+    ])
+
+    for (const invalidCategories of [
+      "not-an-array",
+      [{ id: "", labels: { zh: "空" } }],
+      [
+        { id: "dup", labels: { zh: "a" } },
+        { id: "dup", labels: { zh: "b" } },
+      ],
+      [{ id: "empty", labels: {} }],
+      [{ id: "blank", labels: { zh: "   " } }],
+      [{ id: "badicon", labels: { zh: "ok" }, icon: "   " }],
+    ]) {
+      expect(() =>
+        validateMarketplaceIndex({
+          ...marketJson,
+          categories: invalidCategories,
+        })
+      ).toThrow()
     }
   })
 
@@ -442,5 +484,134 @@ describe("marketplace index validation & v1 release selection", () => {
         ],
       })
     ).toThrow(/Invalid release/)
+  })
+
+  it("validates optional customHosts on manifests and marketplace releases", () => {
+    const manifest = validatePluginManifest({
+      id: "community.yuzu-jukebox",
+      name: "Yuzu Jukebox",
+      version: "1.0.0",
+      apiVersion: 1,
+      kind: "feature",
+      entry: "index.js",
+      customHosts: true,
+    })
+    expect(manifest.customHosts).toBe(true)
+
+    expect(() =>
+      validatePluginManifest({
+        id: "community.yuzu-jukebox",
+        name: "Yuzu Jukebox",
+        version: "1.0.0",
+        apiVersion: 1,
+        kind: "feature",
+        entry: "index.js",
+        customHosts: "yes",
+      })
+    ).toThrow(PluginManifestError)
+
+    const indexWithCustomHosts = validateMarketplaceIndex({
+      schemaVersion: 1,
+      updatedAt: "2026-12-06T00:00:00Z",
+      plugins: [
+        {
+          id: "community.yuzu-jukebox",
+          name: "Yuzu Jukebox",
+          summary: "Self-hosted jukebox client",
+          author: "community",
+          trust: "verified",
+          categories: ["toybox"],
+          versions: [
+            {
+              version: "1.0.0",
+              apiVersion: 1,
+              platforms: ["web", "android"],
+              customHosts: true,
+              zipUrl: "https://example.com/jukebox.zip",
+              sha256: "c".repeat(64),
+              size: 1024,
+              publishedAt: "2026-12-06T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    })
+    expect(indexWithCustomHosts.plugins[0]?.versions[0]?.customHosts).toBe(true)
+
+    expect(() =>
+      validateMarketplaceIndex({
+        schemaVersion: 1,
+        updatedAt: "2026-12-06T00:00:00Z",
+        plugins: [
+          {
+            id: "community.yuzu-jukebox",
+            name: "Yuzu Jukebox",
+            summary: "Self-hosted jukebox client",
+            author: "community",
+            trust: "verified",
+            categories: ["toybox"],
+            versions: [
+              {
+                version: "1.0.0",
+                apiVersion: 1,
+                platforms: ["web"],
+                customHosts: "true",
+                zipUrl: "https://example.com/jukebox.zip",
+                sha256: "c".repeat(64),
+                size: 1024,
+                publishedAt: "2026-12-06T00:00:00Z",
+              },
+            ],
+          },
+        ],
+      })
+    ).toThrow(/Invalid release/)
+  })
+
+  it("derives release entries cleanly from manifests and detects metadata drift", () => {
+    const manifest = validatePluginManifest({
+      id: "community.yuzu-jukebox",
+      name: "Yuzu Jukebox",
+      version: "1.2.0",
+      apiVersion: 1,
+      minAppVersion: "0.15.0",
+      kind: "feature",
+      entry: "dist/index.js",
+      formFactors: ["desktop", "mobile"],
+      hosts: ["music.163.com"],
+      customHosts: true,
+      inject: ["ui", "http"],
+      provides: ["jukebox.player@1"],
+      requires: { "core.helper": "^1.0.0" },
+    })
+
+    const releaseMeta = pickPluginReleaseMetadata(manifest)
+    expect(releaseMeta).toEqual({
+      version: "1.2.0",
+      apiVersion: 1,
+      minAppVersion: "0.15.0",
+      formFactors: ["desktop", "mobile"],
+      hosts: ["music.163.com"],
+      customHosts: true,
+      inject: ["ui", "http"],
+      provides: ["jukebox.player@1"],
+      requires: { "core.helper": "^1.0.0" },
+    })
+
+    const release = createMarketplaceReleaseFromManifest(manifest, {
+      platforms: ["web", "android"],
+      zipUrl: "https://example.com/jukebox-1.2.0.zip",
+      sha256: "d".repeat(64),
+      size: 2048,
+      publishedAt: "2026-12-06T12:00:00Z",
+      changelog: "Support self-hosted servers",
+    })
+    expect(findReleaseManifestMismatches(release, manifest)).toEqual([])
+
+    const driftedRelease = { ...release }
+    delete driftedRelease.customHosts
+    expect(findReleaseManifestMismatches(driftedRelease, manifest)).toEqual([
+      "customHosts mismatch: release has undefined, manifest has true",
+    ])
   })
 })

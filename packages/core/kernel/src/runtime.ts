@@ -217,6 +217,11 @@ export class PluginRuntime {
 
     const inject: Record<string, NormalizedInjectMeta> = {}
     if (options?.overrideInject) {
+      const definitionOptionalInject =
+        "optionalInject" in executable && executable.optionalInject !== undefined
+          ? normalizeInject(executable.optionalInject, false)
+          : {}
+      Object.assign(inject, definitionOptionalInject)
       for (const name of options.overrideInject) {
         inject[name] = { required: true }
       }

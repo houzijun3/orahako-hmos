@@ -36,6 +36,7 @@ import { NamespacedStorageService } from "@orahako/runtime-storage"
 import {
   definePlugin,
   PLUGIN_API_VERSION,
+  ProxyTransportError,
   validatePluginManifest,
   type PluginHttpService,
   type PluginKeyValueStorage,
@@ -352,7 +353,7 @@ describe("@orahako/ui-activation", () => {
     expect(resolveActivationRequired(undefined)).toBe(currentEnv === "production")
   })
 
-  it("attaches x-activation on http/request and clears stale token on 401/403 ACTIVATION_REQUIRED while preserving downstream body", async () => {
+  it("attaches x-activation via proxyHeaders on http/request, clears stale token only on proxy 401/403 ACTIVATION_REQUIRED, and rejects proxy rejections as ProxyTransportError", async () => {
     const localBackend = new MemoryKeyValueStorage()
     const secureBackend = new MemoryKeyValueStorage()
     secureBackend.data.set(
@@ -360,9 +361,17 @@ describe("@orahako/ui-activation", () => {
       JSON.stringify({ version: 1, state: { token: "persisted-secret" } })
     )
 
+    let mode: "upstream-403" | "proxy-403" = "upstream-403"
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers)
       const receivedToken = headers.get("x-activation")
+      if (receivedToken === "persisted-secret" && mode === "upstream-403") {
+        // Upstream 403 (with x-proxy-status) containing ACTIVATION_REQUIRED must NOT clear token.
+        return new Response(JSON.stringify({ code: "ACTIVATION_REQUIRED" }), {
+          status: 200,
+          headers: { "content-type": "application/json", "x-proxy-status": "403" },
+        })
+      }
       if (receivedToken === "persisted-secret") {
         return new Response(JSON.stringify({ code: "ACTIVATION_REQUIRED" }), {
           status: 403,
@@ -431,29 +440,45 @@ describe("@orahako/ui-activation", () => {
       await runtime.startAndWait(activationPlugin.manifest.id)
       await runtime.startAndWait(consumerPlugin.manifest.id)
 
-      // 1st request attaches hydrated "persisted-secret" via "x-activation", receives 403 ACTIVATION_REQUIRED
-      const firstResp = await consumerHttp.send({
+      // 1st request: upstream 403 (has x-proxy-status) passes through and keeps token intact
+      const upstreamResp = await consumerHttp.send({
         method: "GET",
-        url: "https://jwxt.ysu.edu.cn/api/test",
+        url: "https://jwxt.ysu.edu.cn/api/upstream-forbidden",
         redirect: "manual",
       })
-      expect(firstResp.status).toBe(403)
-      // Downstream body remains completely intact!
-      expect(await firstResp.text()).toContain("ACTIVATION_REQUIRED")
+      expect(upstreamResp.status).toBe(403)
 
-      const firstInit = fetchMock.mock.calls[0]?.[1]
-      expect(new Headers(firstInit?.headers).get("x-activation")).toBe("persisted-secret")
+      // 2nd request: proxy 403 ACTIVATION_REQUIRED clears token and throws ProxyTransportError
+      mode = "proxy-403"
+      let proxyErr: unknown
+      try {
+        await consumerHttp.send({
+          method: "GET",
+          url: "https://jwxt.ysu.edu.cn/api/test",
+          redirect: "manual",
+        })
+      } catch (err) {
+        proxyErr = err
+      }
+      expect(proxyErr).toBeInstanceOf(ProxyTransportError)
+      const typedErr = proxyErr as ProxyTransportError
+      expect(typedErr.status).toBe(403)
+      // Proxy response body remains readable on error!
+      expect(await typedErr.response.text()).toContain("ACTIVATION_REQUIRED")
 
-      // 2nd request should NOT attach x-activation because token was cleared on 403 ACTIVATION_REQUIRED
-      const secondResp = await consumerHttp.send({
+      const secondInit = fetchMock.mock.calls[1]?.[1]
+      expect(new Headers(secondInit?.headers).get("x-activation")).toBe("persisted-secret")
+
+      // 3rd request should NOT attach x-activation because token was cleared on proxy 403
+      const thirdResp = await consumerHttp.send({
         method: "GET",
         url: "https://jwxt.ysu.edu.cn/api/public",
         redirect: "manual",
       })
-      expect(secondResp.status).toBe(200)
-      expect(await secondResp.text()).toBe("public-ok")
-      const secondInit = fetchMock.mock.calls[1]?.[1]
-      expect(new Headers(secondInit?.headers).get("x-activation")).toBeNull()
+      expect(thirdResp.status).toBe(200)
+      expect(await thirdResp.text()).toBe("public-ok")
+      const thirdInit = fetchMock.mock.calls[2]?.[1]
+      expect(new Headers(thirdInit?.headers).get("x-activation")).toBeNull()
     } finally {
       runtime.dispose()
     }
@@ -533,6 +558,107 @@ describe("@orahako/ui-activation", () => {
     } finally {
       runtime.dispose()
       capacitorMocks.isNative = false
+    }
+  })
+
+  it("never attaches x-activation or clears token on Web transport: 'direct' requests", async () => {
+    capacitorMocks.isNative = false
+    const localBackend = new MemoryKeyValueStorage()
+    const secureBackend = new MemoryKeyValueStorage()
+    secureBackend.data.set(
+      `orahako-plugin:${ACTIVATION_PLUGIN_ID}:activation`,
+      JSON.stringify({ version: 1, state: { token: "persisted-secret" } })
+    )
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString()
+      if (url.startsWith("https://jukebox.example/")) {
+        return new Response(JSON.stringify({ code: "ACTIVATION_REQUIRED" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      return new Response("proxy-ok", {
+        status: 200,
+        headers: { "x-proxy-status": "200" },
+      })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const runtime = new PluginRuntime()
+    let consumerHttp!: PluginHttpService
+
+    const customStoragePlugin = definePlugin({
+      manifest: {
+        id: "test.direct-storage",
+        name: "Direct Storage",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "runtime",
+        entry: "index.js",
+        provides: ["storage"],
+      },
+      apply(ctx) {
+        ctx.set(
+          "storage",
+          new NamespacedStorageService({ local: localBackend, secure: secureBackend })
+        )
+      },
+    })
+
+    const consumerPlugin = definePlugin({
+      manifest: {
+        id: "test.direct-consumer",
+        name: "Direct Consumer",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        inject: ["http"],
+      },
+      inject: ["http"] as const,
+      apply(ctx) {
+        consumerHttp = ctx.http
+      },
+    })
+
+    try {
+      runtime.register(slotRegistryPlugin, "builtin")
+      runtime.register(i18nRegistryPlugin, "builtin")
+      runtime.register(customStoragePlugin, "builtin")
+      runtime.register(httpRuntimePlugin, "builtin")
+      runtime.register(activationPlugin, "builtin", { required: true })
+      runtime.register(consumerPlugin, "builtin")
+
+      await runtime.startAndWait(slotRegistryPlugin.manifest.id)
+      await runtime.startAndWait(i18nRegistryPlugin.manifest.id)
+      await runtime.startAndWait(customStoragePlugin.manifest.id)
+      await runtime.startAndWait(httpRuntimePlugin.manifest.id)
+      await runtime.startAndWait(activationPlugin.manifest.id)
+      await runtime.startAndWait(consumerPlugin.manifest.id)
+
+      // Direct third-party request must not receive x-activation, and its 403 must not clear the token.
+      const directResp = await consumerHttp.send({
+        method: "GET",
+        url: "https://jukebox.example/api/v1/auth/oidc/config",
+        redirect: "follow",
+        transport: "direct",
+      })
+      expect(directResp.status).toBe(403)
+      const directInit = fetchMock.mock.calls[0]?.[1]
+      expect(new Headers(directInit?.headers).get(ACTIVATION_HEADER)).toBeNull()
+
+      // Subsequent proxied request still carries the intact activation token.
+      await consumerHttp.send({
+        method: "GET",
+        url: "https://jwxt.ysu.edu.cn/api/test",
+        redirect: "manual",
+      })
+      const proxyInit = fetchMock.mock.calls[1]?.[1]
+      expect(new Headers(proxyInit?.headers).get(ACTIVATION_HEADER)).toBe("persisted-secret")
+    } finally {
+      runtime.dispose()
+      vi.unstubAllGlobals()
     }
   })
 

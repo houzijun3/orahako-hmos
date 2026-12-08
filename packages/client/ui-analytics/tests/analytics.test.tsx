@@ -43,6 +43,7 @@ import {
   analyticsPlugin,
   AnalyticsSettingsToggle,
   APP_LAUNCH_DEDUPE_KEY,
+  buildLaunchAnalyticsPayload,
   ConfiguredAnalyticsService,
   type PluginAnalyticsService,
 } from "../src/index"
@@ -432,6 +433,68 @@ afterEach(async () => {
 })
 
 describe("@orahako/ui-analytics", () => {
+  it.each(["web", "android", "harmony"] as const)(
+    "includes the port version only on %s when running Harmony",
+    (platform) => {
+      capacitorMocks.isNative = platform === "android"
+      if (platform === "harmony") vi.stubGlobal("__orahakoHarmony", { protocolVersion: 1 })
+      const payload = buildLaunchAnalyticsPayload({
+        appId: "orahako",
+        appVersion: "0.15.0-canary.21",
+        harmonyVersion: "0.1.7",
+      })
+      expect(payload).toMatchObject({ version: "0.15.0-canary.21", platform })
+      if (platform === "harmony") expect(payload.harmonyVersion).toBe("0.1.7")
+      else expect(payload).not.toHaveProperty("harmonyVersion")
+    }
+  )
+
+  it("passes the configured Harmony version to the native transport only after consent", async () => {
+    const call = vi.fn(
+      async (_service: string, _method: string, _payload: Record<string, unknown>) => ({
+        status: 200,
+        url: "https://example.test/stats",
+        headers: {},
+        bodyBase64: "",
+      })
+    )
+    vi.stubGlobal("__orahakoHarmony", { protocolVersion: 1, ready: Promise.resolve(), call })
+    const slots = new PluginSlotRegistry()
+    slots.declare({ name: "settings.general", kind: "list" })
+    const runtime = new PluginRuntime()
+    runtime.context.set("slots", slots)
+    runtime.context.set("i18n", new PluginI18nRegistry())
+    runtime.context.set(
+      "storage",
+      new NamespacedStorageService({
+        local: new MemoryKeyValueStorage(),
+        secure: new MemoryKeyValueStorage(),
+      })
+    )
+    try {
+      runtime.register(analyticsPlugin, "builtin", {
+        endpoint: "https://example.test/stats",
+        appVersion: "0.15.0-canary.21",
+        harmonyVersion: "0.1.7",
+      })
+      await runtime.startAndWait(analyticsPlugin.manifest.id)
+      const service = runtime.context.get("analytics") as PluginAnalyticsService
+      service.setConsent(false)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(call).not.toHaveBeenCalled()
+      service.setConsent(true)
+      await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1))
+      const request = call.mock.calls[0]![2]
+      expect(JSON.parse(atob(String(request.bodyBase64)))).toMatchObject({
+        version: "0.15.0-canary.21",
+        harmonyVersion: "0.1.7",
+        platform: "harmony",
+      })
+    } finally {
+      runtime.dispose()
+    }
+  })
+
   it("validates manifest and enforces oncePerDay dedupe across synchronous concurrent calls and storage reloads", async () => {
     expect(validatePluginManifest(analyticsPlugin.manifest)).toMatchObject({
       id: ANALYTICS_PLUGIN_ID,

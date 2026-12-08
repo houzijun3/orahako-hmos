@@ -134,21 +134,22 @@ export const activationPlugin = definePlugin({
 
     ctx.on("http/request", async (req) => {
       // The credential only authenticates the EdgeOne Web proxy. Native builds
-      // use CapacitorHttp directly and must never forward it to upstream hosts.
-      if (isNativePlatform()) return undefined
+      // and Web direct requests bypass the proxy and must never forward it.
+      if (isNativePlatform() || req.transport === "direct") return undefined
       await hydrationBarrier.wait()
       const token = storeInstance.source.getSnapshot().token
       if (!token || token.length === 0) return undefined
       return {
         ...req,
-        headers: {
-          ...req.headers,
+        proxyHeaders: {
+          ...req.proxyHeaders,
           [ACTIVATION_HEADER]: token,
         },
       }
     })
 
-    ctx.on("http/response", async (resp) => {
+    ctx.on("http/response", async (resp, req) => {
+      if (req.transport === "direct" || !resp.proxyError) return undefined
       if (resp.status === 401 || resp.status === 403) {
         try {
           const detail = await resp.text()

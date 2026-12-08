@@ -148,6 +148,11 @@ export interface QueryDescriptor<T, K extends AcademicSliceKey = AcademicSliceKe
   readonly enabled?: boolean | (() => boolean)
   /** Release this source's in-memory handle and record after its last subscriber detaches. */
   readonly releaseOnInactive?: boolean
+  /**
+   * When true, masks cached data whenever the active session is unauthenticated
+   * or marked `sessionExpired` instead of serving stale cached results.
+   */
+  readonly requireActiveSession?: boolean
   fetcher(provider: SchoolProvider): Promise<T>
 }
 
@@ -236,9 +241,10 @@ export interface OverviewWidgetSpec<
   readonly titleKey?: string
   readonly description?: string
   readonly descriptionKey?: string
-  readonly icon: PluginIcon
+  readonly icon?: PluginIcon
   readonly region: OverviewWidgetRegion
-  readonly defaultVisible: boolean
+  readonly defaultVisible?: boolean
+  readonly wide?: boolean
   readonly order?: number
   readonly slice?: AcademicSliceKey
   readonly capability?: string
@@ -251,6 +257,7 @@ export interface OverviewWidgetSpec<
 export interface OverviewWidgetContribution {
   readonly id: string
   readonly pluginId: string
+  readonly providerIndependent?: boolean
   readonly title?: string
   readonly titleKey?: string
   readonly description?: string
@@ -258,6 +265,7 @@ export interface OverviewWidgetContribution {
   readonly icon: PluginIcon
   readonly region: OverviewWidgetRegion
   readonly defaultVisible: boolean
+  readonly wide?: boolean
   readonly order?: number
   readonly slice?: AcademicSliceKey
   readonly capability?: string

@@ -1,7 +1,7 @@
 # HarmonyOS 7 移植
 
-基于上游 `0.15.0-canary.19` 及发布后的 SDK 0.3.1 更新（`a8f82c7ac2fac42827dcd15fa2b01a794f297ffb`）。
-独立包名 `me.uwen.orahako`，HAP 版本 `0.1.6`；可与旧燕大终端并存。
+基于上游 `0.15.0-canary.21` 及标签之后的更新，SDK 0.3.5（`16609190369bf876e4b0329e8f411085d0c38bd3`）。
+独立包名 `me.uwen.orahako`，HAP 版本 `0.1.7`；可与旧燕大终端并存。
 React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkTS。
 
 ## 当前范围
@@ -26,7 +26,7 @@ React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkT
 ## 构建
 
 需要 Node.js 26、PowerShell、带 API 26 / `26.0.1` SDK 的 DevEco Studio。
-本次环境为 DevEco Studio `26.0.1.650`、SDK `26.0.1.130`。
+本次环境为 DevEco Studio `26.0.1.750`、SDK `26.0.1.130`。
 `compatibleSdkVersion` 是 `6.1.0(23)`，当前验收目标为 HarmonyOS 7 / API 26。
 
 在仓库根目录执行：
@@ -56,7 +56,7 @@ Web 构建使用 Node 26，原生构建使用 DevEco 配套 Node/JBR。默认使
 浏览器测试可通过 `PLAYWRIGHT_BROWSERS_PATH` 指定安装目录，或通过
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定浏览器。
 
-产物：`harmony/artifacts/orahako-0.15.0-canary.19-harmony-0.1.6-unsigned.hap`。
+产物：`harmony/artifacts/orahako-0.15.0-canary.21-harmony-0.1.7-unsigned.hap`。
 `inspect-hap.mjs` 检查实际 HAP 的包名、ArkTS、Web 资源和桥脚本，输出大小及 SHA-256。
 
 ## 本项目调试签名和安装
@@ -113,6 +113,12 @@ not/if 中的默认值仅作为注解。
 可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`，该测试使用模拟原生桥，不替代真机验收。
 
 原生通用文件/加密基础代码的来源和改动见 [来源记录](ATTRIBUTION.md)。
+
+## 匿名统计版本信息
+
+开启「参与匿名统计」后，启动载荷保留 Web 版本字段 `version`，另带鸿蒙版本字段
+`harmonyVersion`。后者从原生应用清单在构建时注入，与已安装 HAP 版本对应。
+关闭统计时不触发启动上报；Debug 环境快照仍不自动上传。
 
 ## Debug 系统与运行环境
 

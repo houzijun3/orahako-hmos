@@ -79,12 +79,14 @@ export interface ResolvedShellChrome {
   readonly activePage: PluginPageContribution | undefined
   readonly pageTitle: string
   readonly showBack: boolean
+  readonly showDesktopBack: boolean
   readonly showMobileThemeToggle: boolean
   readonly fullscreen: boolean
   readonly routeKey: string
   readonly mainGroups: readonly ShellSidebarGroup[]
   readonly accountItems: readonly ShellSidebarItem[]
   readonly mobileTabs: readonly ShellMobileTab[]
+  readonly pluginTabs: readonly ShellMobileTab[]
 }
 
 export interface DefaultShellInject {
@@ -485,6 +487,52 @@ function MobileBottomNav({
   )
 }
 
+function DesktopPluginTabs({
+  tabs,
+  ariaLabel,
+}: {
+  readonly tabs: readonly ShellMobileTab[]
+  readonly ariaLabel: string
+}) {
+  if (tabs.length <= 1) return null
+
+  return (
+    <nav
+      data-shell-plugin-tabs=""
+      aria-label={ariaLabel}
+      className="hidden min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto md:flex [&::-webkit-scrollbar]:hidden"
+    >
+      <span aria-hidden="true" className="mx-1.5 h-4 w-px shrink-0 bg-border/80" />
+      {tabs.map((tab) => {
+        const Icon = tab.icon
+        const BadgeComponent = tab.badge
+        return (
+          <a
+            key={`${tab.pluginId}:${tab.id}`}
+            href={tab.href}
+            onClick={(event) => {
+              handleSpaClick(event, tab.onNavigate)
+            }}
+            aria-current={tab.isActive ? "page" : undefined}
+            className={cn(
+              "relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
+              tab.isActive
+                ? "bg-primary/12 text-primary dark:bg-primary/18"
+                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+            )}
+          >
+            <span className="relative inline-flex items-center justify-center">
+              <Icon className="size-3.5" />
+              {BadgeComponent ? <BadgeComponent /> : null}
+            </span>
+            <span>{tab.label}</span>
+          </a>
+        )
+      })}
+    </nav>
+  )
+}
+
 export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
   const { t, locale, renderSlot, renderSlotChain, useStore, actions } = props
   const location = props.useLocation()
@@ -857,7 +905,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
         ref={mainRef}
         data-shell-main=""
         className={cn(
-          "flex min-w-0 flex-1 flex-col overflow-x-hidden md:overflow-auto md:pt-[var(--safe-area-inset-top,env(safe-area-inset-top))] md:pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom))]",
+          "flex min-w-0 flex-1 flex-col overflow-clip md:pt-[var(--safe-area-inset-top,env(safe-area-inset-top))] md:pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom))]",
           hideChromeShell
             ? "h-dvh min-h-0 overflow-hidden pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] md:h-auto"
             : chrome.fullscreen
@@ -921,11 +969,24 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
               >
                 <ArrowLeft className="size-5" />
               </button>
-              <div className="hidden md:block">
+              <div className="hidden items-center gap-1 md:flex">
                 <SidebarTrigger
                   aria-label={t("shell.toggleSidebar")}
                   title={t("shell.toggleSidebar")}
                 />
+                {chrome.showDesktopBack && (
+                  <Button
+                    type="button"
+                    data-shell-desktop-back=""
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => props.handleBack(chrome.activePage)}
+                    aria-label={t("shell.back")}
+                    title={t("shell.back")}
+                  >
+                    <ArrowLeft className="size-4" />
+                  </Button>
+                )}
               </div>
               <div
                 className={cn(
@@ -936,7 +997,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                 <h1
                   ref={titleRef}
                   className={cn(
-                    "relative min-w-0 origin-left text-[26px] leading-tight font-bold tracking-tight transition-[scale,margin-right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] md:mr-0 md:scale-100 md:text-lg md:font-semibold md:tracking-normal",
+                    "relative min-w-0 origin-left text-[26px] leading-tight font-bold tracking-tight transition-[scale,margin-right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] md:mr-0 md:max-w-[16rem] md:shrink-0 md:scale-100 md:text-lg md:font-semibold md:tracking-normal",
                     useLargeMobileTitle
                       ? "mr-0 scale-100 group-data-[scrolled=true]/header:mr-[var(--title-scale-trim,0px)] group-data-[scrolled=true]/header:scale-[0.615]"
                       : "mr-[var(--title-scale-trim,0px)] scale-[0.615]"
@@ -960,6 +1021,9 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                     {chrome.pageTitle}
                   </span>
                 </h1>
+                {!chrome.fullscreen && (
+                  <DesktopPluginTabs tabs={chrome.pluginTabs} ariaLabel={t("shell.pluginNav")} />
+                )}
                 {activityNode}
               </div>
             </div>

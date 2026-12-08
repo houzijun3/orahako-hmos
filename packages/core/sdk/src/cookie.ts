@@ -504,6 +504,7 @@ export async function followRedirects(
       method: currentMethod,
       url: currentUrl,
       ...(currentHeaders !== undefined ? { headers: currentHeaders } : {}),
+      ...(request.proxyHeaders !== undefined ? { proxyHeaders: request.proxyHeaders } : {}),
       ...(currentBody !== undefined ? { body: currentBody } : {}),
       redirect: "manual",
       ...(request.timeoutMs !== undefined ? { timeoutMs: request.timeoutMs } : {}),
@@ -512,6 +513,7 @@ export async function followRedirects(
       ...(request.proxyTargetInHeader !== undefined
         ? { proxyTargetInHeader: request.proxyTargetInHeader }
         : {}),
+      ...(request.transport !== undefined ? { transport: request.transport } : {}),
     }
 
     const response = await sendHop(hopRequest)
@@ -543,7 +545,7 @@ export async function followRedirects(
     currentUrl = nextUrl
 
     if (
-      response.status === 303 ||
+      (response.status === 303 && currentMethod !== "GET" && currentMethod !== "HEAD") ||
       ((response.status === 301 || response.status === 302) && currentMethod === "POST")
     ) {
       currentMethod = "GET"

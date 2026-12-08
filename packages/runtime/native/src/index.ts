@@ -30,6 +30,13 @@ export {
   type HapticsState,
   type HapticsStore,
 } from "./haptics"
+export {
+  createMotionService,
+  MOTION_RUNTIME_PLUGIN_ID,
+  motionRuntimePlugin,
+  type DisposableMotionService,
+  type MotionServiceOptions,
+} from "./motion"
 
 export const NATIVE_FILES_CAPABILITY = "native.files@1"
 export const NOTIFICATIONS_CORE_CAPABILITY = "notifications.core@1"

@@ -75,8 +75,23 @@ function resolveCapacitorResponseType(raw: string | undefined): HttpResponseType
   }
 }
 
+const PROXY_RESERVED_HEADERS = new Set([
+  "host",
+  "content-length",
+  "connection",
+  "accept-encoding",
+  "x-proxy-target",
+  "x-proxy-cookie",
+  "x-proxy-manual-redirect",
+  "x-proxy-ua",
+  "x-proxy-referer",
+  "x-proxy-origin",
+])
+
 async function proxyHttpSend(req: HttpRequest, proxyPath: string): Promise<HttpResponse> {
-  const isFormData = typeof FormData !== "undefined" && req.body instanceof FormData
+  const allowsBody = req.method !== "GET" && req.method !== "HEAD"
+  const requestBody = allowsBody ? req.body : undefined
+  const isFormData = typeof FormData !== "undefined" && requestBody instanceof FormData
   const headers = new Headers()
   for (const [key, value] of Object.entries(req.headers ?? {})) {
     const lower = key.toLowerCase()
@@ -126,11 +141,17 @@ async function proxyHttpSend(req: HttpRequest, proxyPath: string): Promise<HttpR
     proxyUrl = `${proxyPath}${separator}url=${encodeURIComponent(targetUrl)}`
   }
 
+  for (const [key, value] of Object.entries(req.proxyHeaders ?? {})) {
+    const lower = key.toLowerCase()
+    if (PROXY_RESERVED_HEADERS.has(lower)) continue
+    headers.set(key, value)
+  }
+
   const timeoutSignal = AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   const response = await fetch(proxyUrl, {
     method: req.method,
     headers,
-    body: req.body,
+    body: requestBody,
     cache: "no-store",
     redirect: "follow",
     signal: req.signal ? AbortSignal.any([timeoutSignal, req.signal]) : timeoutSignal,
@@ -164,12 +185,68 @@ async function proxyHttpSend(req: HttpRequest, proxyPath: string): Promise<HttpR
     respHeaders["set-cookie"] = parsedSetCookies
   }
 
-  const realStatus = Number(response.headers.get("x-proxy-status")) || response.status
+  const rawUpstreamStatus = response.headers.get("x-proxy-status")
+  const parsedUpstreamStatus = rawUpstreamStatus ? Number(rawUpstreamStatus) : NaN
+  const hasUpstreamStatus =
+    Number.isInteger(parsedUpstreamStatus) &&
+    parsedUpstreamStatus >= 100 &&
+    parsedUpstreamStatus <= 599
+  const realStatus = hasUpstreamStatus ? parsedUpstreamStatus : response.status
+  const proxyError = !hasUpstreamStatus && response.status >= 400
 
   return {
     status: realStatus,
     headers: respHeaders,
     url: req.url,
+    ...(proxyError ? { proxyError: true } : {}),
+    text: () => response.clone().text(),
+    arrayBuffer: () => response.clone().arrayBuffer(),
+  }
+}
+
+const DIRECT_FORBIDDEN_HEADERS = new Set([
+  "cookie",
+  "user-agent",
+  "referer",
+  "origin",
+  "host",
+  "accept-encoding",
+  "content-length",
+  "connection",
+])
+
+async function directHttpSend(req: HttpRequest): Promise<HttpResponse> {
+  const allowsBody = req.method !== "GET" && req.method !== "HEAD"
+  const requestBody = allowsBody ? req.body : undefined
+  const isFormData = typeof FormData !== "undefined" && requestBody instanceof FormData
+  const headers = new Headers()
+  for (const [key, value] of Object.entries(req.headers ?? {})) {
+    const lower = key.toLowerCase()
+    if (DIRECT_FORBIDDEN_HEADERS.has(lower) || lower.startsWith("x-proxy-")) continue
+    if (isFormData && lower === "content-type") continue
+    headers.set(key, value)
+  }
+
+  const targetUrl = stripUrlFragment(req.url)
+  const timeoutSignal = AbortSignal.timeout(req.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const response = await fetch(targetUrl, {
+    method: req.method,
+    headers,
+    body: requestBody,
+    cache: "no-store",
+    redirect: req.redirect,
+    signal: req.signal ? AbortSignal.any([timeoutSignal, req.signal]) : timeoutSignal,
+  })
+
+  const respHeaders: Record<string, string | string[]> = {}
+  for (const [key, value] of response.headers.entries()) {
+    respHeaders[key.toLowerCase()] = value
+  }
+
+  return {
+    status: response.status,
+    headers: respHeaders,
+    url: response.url || req.url,
     text: () => response.clone().text(),
     arrayBuffer: () => response.clone().arrayBuffer(),
   }
@@ -208,6 +285,35 @@ async function serializeCapacitorFormData(form: FormData): Promise<CapacitorForm
   return entries
 }
 
+/**
+ * Races an in-flight native promise against an AbortSignal. CapacitorHttp does
+ * not expose a native cancel handle, so the underlying call still runs to
+ * completion in the background while JS rejects immediately and suppresses any
+ * late settlement errors.
+ */
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("The operation was aborted.", "AbortError"))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(new DOMException("The operation was aborted.", "AbortError"))
+    }
+    signal.addEventListener("abort", onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
 async function capacitorHttpSend(req: HttpRequest): Promise<HttpResponse> {
   if (typeof CapacitorHttp?.request !== "function") {
     throw new Error("CapacitorHttp not available")
@@ -216,7 +322,9 @@ async function capacitorHttpSend(req: HttpRequest): Promise<HttpResponse> {
     throw new DOMException("The operation was aborted.", "AbortError")
   }
 
-  const isFormData = typeof FormData !== "undefined" && req.body instanceof FormData
+  const allowsBody = req.method !== "GET" && req.method !== "HEAD"
+  const requestBody = allowsBody ? req.body : undefined
+  const isFormData = typeof FormData !== "undefined" && requestBody instanceof FormData
   const headers: Record<string, string> = {}
   for (const [key, value] of Object.entries(req.headers ?? {})) {
     const lower = key.toLowerCase()
@@ -254,14 +362,18 @@ async function capacitorHttpSend(req: HttpRequest): Promise<HttpResponse> {
     ...(isFormData
       ? {
           dataType: "formData",
-          data: await serializeCapacitorFormData(req.body as FormData),
+          data: await serializeCapacitorFormData(requestBody as FormData),
         }
-      : req.body !== undefined
-        ? { data: req.body instanceof URLSearchParams ? req.body.toString() : req.body }
+      : requestBody !== undefined
+        ? { data: requestBody instanceof URLSearchParams ? requestBody.toString() : requestBody }
         : {}),
   }
 
-  const response = await CapacitorHttp.request(options)
+  if (req.signal?.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError")
+  }
+
+  const response = await raceWithAbort(CapacitorHttp.request(options), req.signal)
 
   // CapacitorHttp preserves upstream header casing; normalize all keys to lowercase.
   const rawHeaders: Readonly<Record<string, unknown>> = response.headers ?? {}
@@ -323,6 +435,9 @@ export async function executeTransportHop(
   if (native) {
     return capacitorHttpSend(req)
   }
+  if (req.transport === "direct") {
+    return directHttpSend(req)
+  }
   const proxyPath = options?.proxyPath ?? DEFAULT_PROXY_PATH
   return proxyHttpSend(req, proxyPath)
 }
@@ -330,13 +445,17 @@ export async function executeTransportHop(
 async function harmonyHttpSend(req: HttpRequest): Promise<HttpResponse> {
   const headers: Record<string, string> = { ...req.headers }
   const cookie = mergeScopedCookies(extractHeaderCookie(req.headers), req.url, req.cookies)
-  for (const key of Object.keys(headers)) if (key.toLowerCase() === "cookie") delete headers[key]
+  for (const key of Object.keys(headers)) {
+    const lower = key.toLowerCase()
+    if (lower === "cookie" || lower === "x-activation" || lower.startsWith("x-proxy-"))
+      delete headers[key]
+  }
   if (cookie) headers.Cookie = cookie
   if (!hasHeader(headers, "User-Agent")) headers["User-Agent"] = defaultUserAgent()
   if (!hasHeader(headers, "Accept")) headers.Accept = DEFAULT_ACCEPT
   if (!hasHeader(headers, "Accept-Language")) headers["Accept-Language"] = DEFAULT_ACCEPT_LANGUAGE
   let bodyBase64: string | undefined
-  if (req.body !== undefined) {
+  if (req.method !== "GET" && req.method !== "HEAD" && req.body !== undefined) {
     const encoded = new Response(req.body)
     if (typeof FormData !== "undefined" && req.body instanceof FormData) {
       for (const key of Object.keys(headers))
@@ -371,7 +490,8 @@ export async function executeStatelessTransport(
   req: HttpRequest,
   options?: TransportOptions
 ): Promise<HttpResponse> {
-  if (req.redirect === "manual") {
+  const native = getPlatform() === "harmony" || (options?.isNative ?? isCapacitor)()
+  if (req.redirect === "manual" || (!native && req.transport === "direct")) {
     return executeTransportHop(req, options)
   }
 

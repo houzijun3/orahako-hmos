@@ -95,7 +95,7 @@ Web 部署按需插入 Activation 插件用于同源代理鉴权；Android 与�
 
 ## HTTP 管道与 Native 边界
 
-`ctx.http.send` 通过 Capacitor 或同源 Web 代理传输（支持 `FormData` 请求体），`ctx.http.activity` 提供网络活动快照并支持长任务与插件下载进度上报到顶栏活动条。插件在 `apply` 中用 `ctx.on("http/request", handler)` 和 `ctx.on("http/response", handler)` 注册中间件。HTTP 运行时在传输前后通过 `runHttpRequestPipeline` / `runHttpResponsePipeline` 串行执行中间件管道；处理器返回替换值，或返回 `undefined` 保留当前值。响应处理器还收到实际发送的请求。会话使用教务运行时的 JS CookieJar，不使用 WebView CookieManager 作为会话来源。
+`ctx.http.send` 通过 Capacitor 或同源 Web 代理传输（支持 `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD` 与 `FormData` 请求体；传入 `transport: "direct"` 时 Web 端跳过 `/api/proxy` 直接调用浏览器 `fetch`，用于 CORS 就绪的用户自定义服务器），`ctx.http.activity` 提供网络活动快照并支持长任务与插件下载进度上报到顶栏活动条。插件在 `apply` 中用 `ctx.on("http/request", handler)` 和 `ctx.on("http/response", handler)` 注册中间件。HTTP 运行时在传输前后通过 `runHttpRequestPipeline` / `runHttpResponsePipeline` 串行执行中间件管道；处理器返回替换值，或返回 `undefined` 保留当前值。响应处理器还收到实际发送的请求。会话使用教务运行时的 JS CookieJar，不使用 WebView CookieManager 作为会话来源。
 
 `ctx.native.capabilities` 提供 `list`、`has`、`acquire`、`invoke`，其中 `acquire` 返回释放函数；Capacitor bridge 只处理 `describe`、`acquire`、`release` 和 `invoke`。`android/nativeComposition.gradle` 选择 provider、companion 与 deep-link 配置：app 只依赖 `:native-core` 和所选 provider，通用 `:native-widgets` 可独立于 schedule/exam companion 构建。
 
@@ -114,7 +114,7 @@ HTTP 单跳由 RCP 发送，重定向与 Cookie 仍归 JS CookieJar；敏感数�
 
 ## 安装、恢复与信任
 
-内核校验 ZIP 与清单，从 IndexedDB 加载已安装插件，再解析 Blob ESM 模块图。侧载与每次加载均复核 API 与 `minAppVersion`；市场安装额外校验平台、应用版本、原生能力与 SHA-256。外部访问域名（`hosts`）在安装与详情中透明展示；更新失败时尝试恢复旧包，启动失败保留管理入口，安全模式跳过外部插件并允许原生能力 mismatch 降级为可诊断状态。外部包不得以同 ID 覆盖内置插件（写库前即拒绝），失败回滚不得注销内置运行时。
+内核校验 ZIP 与清单，从 IndexedDB 加载已安装插件，再解析 Blob ESM 模块图。侧载与每次加载均复核 API 与 `minAppVersion`；市场安装额外校验平台、应用版本、原生能力与 SHA-256。外部访问域名（`hosts`）与用户自定义外部服务器声明（`customHosts`）在安装与详情中透明展示；更新失败时尝试恢复旧包，启动失败保留管理入口，安全模式跳过外部插件并允许原生能力 mismatch 降级为可诊断状态。外部包不得以同 ID 覆盖内置插件（写库前即拒绝），失败回滚不得注销内置运行时。
 
 插件可访问凭据、教务会话、个人数据、网络和 Native API。SHA-256 只证明包与索引字节一致，不证明发布者可信，安装与更新需按同等风险评估。
 
