@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "bundleName": "me.uwen.orahako",
-  "versionName": "0.1.6",
-  "versionCode": 7,
-  "sourceCommit": "4031230711a01cea3865aafadb7861a57dbf01f0",
+  "versionName": "0.1.7",
+  "versionCode": 8,
+  "sourceCommit": "2d621f2761e0e76192f28f7af842e467d0730745",
   "artifact": {
-    "name": "orahako-0.15.0-canary.19-harmony-0.1.6-unsigned.hap",
-    "size": 5379141,
-    "sha256": "8d63d0494d9a3b5408cf6530bfd62eaf5fcbf9063b514d16b9a21b017b8dca74",
+    "name": "orahako-0.15.0-canary.21-harmony-0.1.7-unsigned.hap",
+    "size": 5418954,
+    "sha256": "10eca6f77adc1e1595dd49e291a43c71a5b3cd62293018ed3f92c01c1e25d056",
     "unsigned": true
   },
-  "tag": "hmos-v0.1.6",
-  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.6/orahako-0.15.0-canary.19-harmony-0.1.6-unsigned.hap",
-  "body": "## 更新说明\n\n### Bug 修复\n\n- **网络面板布局**：详细与调试模式在顶栏下方展开，移动端与桌面端均使用完整内容区宽度。\n- **课表手势**：移除左右切换周次时的触感反馈，减少连续操作时的打扰。\n\n### 改进\n\n- **冷启动与加载**：同步评教缓存和演示数据按需加载，减少进入相关页面时的等待。\n- **同步上游 canary.19**：合入截至 a8f82c7 的 21 个提交，包含 SDK 0.3.1；鸿蒙为 0.1.6 / versionCode 7。\n- **开发环境配置**：构建缓存覆盖改为可选，不限制开发者使用的盘符。\n\n鸿蒙继续仅手动检查、下载、校验和保存 HAP，不自动更新或调用安装器。共享更新器、后台认证与组件接口同步上游，鸿蒙尚未实现的原生能力仍按实际支持情况隐藏。\n\n公开附件为**未签名 HAP**，需使用自己的开发者证书签名后安装。提供完整 GPL 对应源码、确切提交标识、更新元数据与 SHA-256 文件；个人签名包不公开上传。\n\n### 验证\n\n609 项单测、13 项原生桥契约、类型/架构/格式检查、Web/ArkTS/HAP 构建与浏览器回归通过。Android 重试已解决 JDK 21 缺失，但仍缺 Android SDK，检查未成功执行。本轮按用户要求未做手机测试，真机行为未复测。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.5...hmos-v0.1.6\n"
+  "tag": "hmos-v0.1.7",
+  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.7/orahako-0.15.0-canary.21-harmony-0.1.7-unsigned.hap",
+  "body": "## 更新说明\n\n### 新功能\n\n- **新版插件市场**：新增发现、分类、已安装三个页签，支持顶栏搜索、排序和分类折叠。\n- **课表标记**：同步上游课表标记能力。\n\n### Bug 修复\n\n- **登录与请求处理**：同步登录重定向保护、会话状态检查和网络错误识别修复。\n- **桌面导航**：修复插件页签受网络提示挤压和页面切换时重复滚动条的问题。\n\n### 改进\n\n- **桌面布局**：同步总览分栏、布局编辑和成绩、评教摘要展示调整。\n- **同步上游 canary.21**：合入截至 1660919 的 30 个提交，SDK 升至 0.3.5；鸿蒙为 0.1.7 / versionCode 8。\n- **统计版本区分**：开启匿名统计后，同时携带 Web 版本和独立鸿蒙版本号；沿用现有统计开关与端点。\n\n鸿蒙继续仅手动检查、下载、校验和保存 HAP，不调用安装器。新增运动传感器接口在鸿蒙上仍标记为未实现。\n\n公开附件为**未签名 HAP**，需使用自己的开发者证书签名后安装。附件同时提供完整 GPL 对应源码、确切提交、更新元数据与 SHA-256 文件；个人签名包不公开上传。\n\n### 验证\n\n659 项单测、13 项原生桥契约、类型/架构/格式检查、Web/ArkTS/HAP 构建通过。浏览器模拟桥回归通过。Android 因本机缺少 SDK 未完成检查。本轮按用户要求未连接或测试手机，真机行为未复测。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.6...hmos-v0.1.7\n"
 }
