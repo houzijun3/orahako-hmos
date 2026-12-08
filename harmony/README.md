@@ -1,6 +1,7 @@
 # HarmonyOS 7 移植
 
-基于上游 `0.15.0-canary.21` 及标签之后的更新，SDK 0.3.5（`16609190369bf876e4b0329e8f411085d0c38bd3`）。
+基于上游 `0.15.0-canary.22` 及标签之后的更新，SDK 0.3.6（`5795735c334279f1cdb19ea14f6e81b7f7d2885a`）。
+2026-12-09 仅同步源码；已发布的 hmos-v0.1.7 和更新清单仍对应上一次发布提交。
 独立包名 `me.uwen.orahako`，HAP 版本 `0.1.7`；可与旧燕大终端并存。
 React/插件页面随 HAP 离线打包，ArkWeb 通过文档起始桥连接 ArkTS。
 
@@ -56,7 +57,7 @@ Web 构建使用 Node 26，原生构建使用 DevEco 配套 Node/JBR。默认使
 浏览器测试可通过 `PLAYWRIGHT_BROWSERS_PATH` 指定安装目录，或通过
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定浏览器。
 
-产物：`harmony/artifacts/orahako-0.15.0-canary.21-harmony-0.1.7-unsigned.hap`。
+产物：`harmony/artifacts/orahako-0.15.0-canary.22-harmony-0.1.7-unsigned.hap`。
 `inspect-hap.mjs` 检查实际 HAP 的包名、ArkTS、Web 资源和桥脚本，输出大小及 SHA-256。
 
 ## 本项目调试签名和安装

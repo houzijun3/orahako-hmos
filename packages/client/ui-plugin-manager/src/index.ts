@@ -157,7 +157,6 @@ export const pluginManagerPlugin = definePlugin({
           title: "发现",
           titleKey: "tabDiscover",
           page: "plugins",
-          params: { tab: "discover" },
           icon: Compass,
           order: 1,
         }),
@@ -177,6 +176,7 @@ export const pluginManagerPlugin = definePlugin({
           title: "已安装",
           titleKey: "tabInstalled",
           page: "plugins",
+          params: { tab: "installed" },
           icon: Puzzle,
           ...(currentHasUpdates ? { badge: UpdatesDot } : {}),
           order: 3,
@@ -310,10 +310,12 @@ export const pluginManagerPlugin = definePlugin({
               controller.setActiveTab(tab)
               ctx.router.replace({
                 route: "plugins",
-                ...(tab !== "installed" ? { params: { tab } } : {}),
+                ...(tab !== "discover" ? { params: { tab } } : {}),
               })
             },
             setHasUpdates,
+            markSessionInstalled: controller.markSessionInstalled,
+            clearSessionInstalled: controller.clearSessionInstalled,
             isSafeMode: () => ctx.packageRuntime.safeMode?.() ?? false,
             getPlatform: () => getPlatform(),
             registerPullRefresh: (handler) => {
@@ -363,6 +365,18 @@ export const pluginManagerPlugin = definePlugin({
           getAppVersion: () => ctx.packageRuntime.appVersion?.() ?? "0.0.0",
           getNativeCapabilities: () => ctx.packageRuntime.nativeCapabilities(),
           getLoadErrors: () => ctx.packageRuntime.loadErrors?.() ?? EMPTY_LOAD_ERRORS,
+          getActiveShell: () => ctx.packageRuntime.getActiveShell?.(),
+          getDefaultShell: () => ctx.packageRuntime.defaultShell?.(),
+          setActiveShell: (shellId: string | undefined) =>
+            ctx.packageRuntime.setActiveShell?.(shellId),
+          getActiveTheme: () => ctx.packageRuntime.getActiveTheme?.(),
+          setActiveTheme: (themeId: string | undefined) =>
+            ctx.packageRuntime.setActiveTheme?.(themeId),
+          openThemeSettings: () => {
+            ctx.router.push({ route: "theme" })
+          },
+          markSessionInstalled: controller.markSessionInstalled,
+          clearSessionInstalled: controller.clearSessionInstalled,
           getPlatform: () => getPlatform(),
           openPluginDetail: (id: string) => {
             ctx.router.push({ route: "plugin-detail", params: { id } })
@@ -371,12 +385,13 @@ export const pluginManagerPlugin = definePlugin({
             const tab = controller.activity.getSnapshot().activeTab
             ctx.router.push({
               route: "plugins",
-              ...(tab !== "installed" ? { params: { tab } } : {}),
+              ...(tab !== "discover" ? { params: { tab } } : {}),
             })
           },
           hooks: {
             location: ctx.router.current,
             states: ctx.pluginManager.state,
+            ui: ctx.ui.state,
             preference: preferenceSource,
             installing: installingSource,
             activity: controller.activity,

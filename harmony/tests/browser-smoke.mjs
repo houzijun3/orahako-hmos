@@ -6,6 +6,7 @@ import { chromium } from "../.tools/web/node_modules/playwright/index.mjs"
 import { zipSync, strToU8 } from "fflate"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
+const webVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version
 const nativeSource = fs.readFileSync(
   path.join(root, "harmony/app/entry/src/main/ets/pages/Index.ets"),
   "utf8"
@@ -144,7 +145,7 @@ try {
   await page.locator('input[type="password"]').waitFor()
   await page.locator("[data-onboarding-wizard]").waitFor({ state: "hidden" })
   await waitForBoot()
-  assert(analyticsPayloads.some(payload => payload.platform === "harmony" && payload.version === "0.15.0-canary.21" && payload.harmonyVersion === "0.1.7"), "Packaged telemetry includes the exact Harmony and Web versions")
+  assert(analyticsPayloads.some(payload => payload.platform === "harmony" && payload.version === webVersion && payload.harmonyVersion === "0.1.7"), "Packaged telemetry includes the exact Harmony and Web versions")
   assert(requests.includes("native/describe"))
   assert(requests.includes("secure/getItem"))
   assert.deepEqual(errors, [])
@@ -273,7 +274,7 @@ try {
           inject: () => ({ start: () => { task?.cancel(); task = ctx.http.activity.beginTask({ label: "Network panel probe", total: 1 }) } })
         }, ({ start }) => createElement("button", { onClick: start }, "Start network probe"));
       } });`
-  await page.goto("https://orahako.local/?route=plugins")
+  await page.goto("https://orahako.local/?route=plugins&tab=installed")
   await page.locator('input[type="file"]').setInputFiles({ name: "network-panel-probe.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({ "manifest.json": strToU8(JSON.stringify(probeManifest)), "index.js": strToU8(probeCode) })) })
   await page.getByText("Network panel probe", { exact: true }).first().waitFor()
   await waitForBoot()
@@ -300,7 +301,7 @@ try {
   }
   await page.goto("https://orahako.local/?route=settings-category&category=network-activity")
   await page.locator('[data-slot="toggle-group-item"]').filter({ hasText: /^简洁$/ }).click()
-  await page.goto("https://orahako.local/?route=plugins")
+  await page.goto("https://orahako.local/?route=plugins&tab=installed")
   await page.locator('input[type="file"]').waitFor({ state: "attached" })
   await waitForBoot()
   await page.reload()
@@ -322,12 +323,15 @@ try {
     path: path.join(root, "harmony/test-results/plugin-desktop.png"),
     fullPage: true,
   })
-  await page.goto("https://orahako.local/?route=plugins")
+  await page.goto("https://orahako.local/?route=plugins&tab=installed")
   await waitForBoot()
   await page.locator("[data-plugin-settings-trigger]").click()
   await page.locator("#plugin-enable-market").click()
   await page.locator("#plugin-custom-market-url").fill("https://market.example.test/plugins.json")
   await page.getByRole("button", { name: "保存", exact: true }).click()
+  await page.goto("https://orahako.local/?route=plugins")
+  await waitForBoot()
+  assert.equal(await page.locator("[data-plugin-tab-panel]").getAttribute("data-plugin-tab-panel"), "discover")
   for (const width of [360, 1366]) for (const dark of [false, true]) {
     await page.setViewportSize({ width, height: 915 })
     for (const tab of ["discover", "categories"]) {

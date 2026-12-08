@@ -10,7 +10,7 @@ import type {
   SlotComponent,
   ValidInject,
 } from "@orahako/sdk"
-import type { MfaChallenge, MfaMethod } from "./entities"
+import type { MfaChallenge, MfaMethod, MfaMethodDescriptor } from "./entities"
 import type { ProviderError } from "./errors"
 import type { AcademicSliceKey, ProviderReloginOptions, SchoolProvider } from "./slices"
 
@@ -211,7 +211,7 @@ export interface AcademicNotificationService {
 export interface MfaRequest {
   readonly username: string
   readonly method?: MfaMethod
-  readonly methods?: readonly MfaMethod[]
+  readonly methods?: readonly MfaMethodDescriptor[]
   readonly challenge?: Partial<MfaChallenge>
 }
 
@@ -222,7 +222,10 @@ export type MfaResult =
       readonly methodCode: string
       readonly code: string
     }
-  | { readonly type: "wechat" }
+  | {
+      readonly type: "qr"
+      readonly method?: MfaMethod
+    }
 
 export interface MfaService {
   show(request: MfaRequest): Promise<MfaResult>

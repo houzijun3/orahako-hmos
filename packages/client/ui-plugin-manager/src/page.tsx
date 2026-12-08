@@ -1,5 +1,5 @@
-import { Check, Download, Package, Palette, Puzzle, RefreshCw, Trash2 } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { Download, Package, Puzzle, RefreshCw, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import {
   findAvailableUpdates,
@@ -58,7 +58,13 @@ import type { PluginManagerActivitySnapshot, PluginManagerTab } from "./controll
 import { PluginDetailContent } from "./detail-page"
 import type { PluginsDictionary } from "./dictionary"
 import { MarketSection, PluginIcon } from "./market-section"
-import { InstallConfirmDialog, WithdrawnNotice } from "./shared"
+import {
+  confirmExclusiveFormFactor,
+  exclusiveFormFactor,
+  InstallConfirmDialog,
+  renderPluginAppearanceAction,
+  WithdrawnNotice,
+} from "./shared"
 import type { PluginManagerPreferencesStore } from "./store"
 
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -136,6 +142,8 @@ export interface PluginsPageInject {
   readonly setSearchOpen?: (open: boolean) => void
   readonly switchTab?: (tab: PluginManagerTab) => void
   readonly setHasUpdates?: (hasUpdates: boolean) => void
+  readonly markSessionInstalled?: (id: string) => void
+  readonly clearSessionInstalled?: (id?: string) => void
   readonly isSafeMode: () => boolean
   readonly getPlatform: () => PluginPlatform
   readonly confirmUninstall?: (message: string) => boolean
@@ -200,13 +208,6 @@ interface InstalledRow {
   readonly withdrawn?: MarketplacePluginWithdrawn
 }
 
-function exclusiveFormFactor(
-  formFactors?: readonly PluginFormFactor[]
-): PluginFormFactor | undefined {
-  if (!formFactors || formFactors.length !== 1) return undefined
-  return formFactors[0]
-}
-
 export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const {
     t,
@@ -237,6 +238,8 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     setSearchOpen,
     switchTab: injectSwitchTab,
     setHasUpdates,
+    markSessionInstalled,
+    clearSessionInstalled,
     isSafeMode,
     getPlatform,
     confirmUninstall,
@@ -269,7 +272,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const [marketOffline, setMarketOffline] = useState(false)
   const [marketError, setMarketError] = useState<string | undefined>()
   const [checking, setChecking] = useState(false)
-  const [fallbackTab, setFallbackTab] = useState<PluginManagerTab>("installed")
+  const [fallbackTab, setFallbackTab] = useState<PluginManagerTab>("discover")
   const [categoriesInitialCategory, setCategoriesInitialCategory] = useState<
     PluginCategory | "all"
   >("all")
@@ -286,7 +289,14 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const checkingRef = useRef(false)
   const initialFetchUrlRef = useRef<string | undefined>(undefined)
 
-  const { busyId, packages, activeTab: controllerTab, searchOpen } = props.useActivity()
+  const {
+    busyId,
+    packages,
+    activeTab: controllerTab,
+    searchOpen,
+    sessionInstalledIds,
+  } = props.useActivity()
+  const pinnedInstalledIds = useMemo(() => new Set(sessionInstalledIds), [sessionInstalledIds])
   const onPluginsRoute =
     location.route === "plugins" ||
     (location.pluginId === "orahako.plugin-manager" && (location.pageId ?? "plugins") === "plugins")
@@ -295,7 +305,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     rawRouteTab === "discover" || rawRouteTab === "categories" || rawRouteTab === "installed"
       ? rawRouteTab
       : onPluginsRoute
-        ? "installed"
+        ? "discover"
         : undefined
   const activeTab: PluginManagerTab = !marketUrl
     ? "installed"
@@ -399,22 +409,14 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     return () => registerPullRefresh(undefined)
   }, [marketUrl, refreshMarket, refreshPackages, registerPullRefresh])
 
-  const askConfirmFormFactor = (
-    name: string,
-    formFactors?: readonly PluginFormFactor[]
-  ): boolean => {
-    const exclusive = exclusiveFormFactor(formFactors)
-    if (!exclusive || exclusive === currentFormFactor) return true
-    const promptText = t(
-      exclusive === "desktop" ? "formFactorConfirmDesktop" : "formFactorConfirmMobile",
-      { name }
-    )
-    if (confirmUninstall) return confirmUninstall(promptText)
-    if (typeof window !== "undefined" && typeof window.confirm === "function") {
-      return window.confirm(promptText)
-    }
-    return true
-  }
+  const askConfirmFormFactor = (name: string, formFactors?: readonly PluginFormFactor[]): boolean =>
+    confirmExclusiveFormFactor({
+      name,
+      formFactors,
+      currentFormFactor,
+      t,
+      confirmPrompt: confirmUninstall,
+    })
 
   async function executeInstallRelease(
     plugin: MarketplacePlugin,
@@ -427,6 +429,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         version: release.version,
         label: plugin.name,
       })
+      markSessionInstalled?.(plugin.id)
       toast.success(t("installedSuccess", { name: plugin.name }))
     })
   }
@@ -472,6 +475,9 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
       setMarket(resolved)
       if (!market) setMarketOffline(resolved.stale)
       await applyPluginBundle(bundle.pluginIds, resolved.index, marketUrl)
+      for (const id of bundle.pluginIds) {
+        markSessionInstalled?.(id)
+      }
       toast.success(t("bundleEnabled", { name: bundle.name }))
     })
   }
@@ -603,92 +609,32 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
       : undefined
 
   const defaultShellId = getDefaultShell?.()
-  const activeShellEntry =
-    uiSnapshot.shells.find(
-      (shell) =>
-        activeShellId !== undefined &&
-        (activeShellId === `${shell.pluginId}:${shell.id}` || activeShellId === shell.id)
-    ) ?? uiSnapshot.shells[0]
-  const activeShellSupportsThemes = activeShellEntry?.supportsThemes === true
 
   const renderAppearanceAction = (
     pluginId: string,
     status: string,
     pluginName: string,
     formFactors?: readonly PluginFormFactor[]
-  ): ReactNode => {
-    if (status !== "active") return null
-
-    const pluginShells = uiSnapshot.shells.filter((shell) => shell.pluginId === pluginId)
-    if (pluginShells.length > 0) {
-      const shell = pluginShells[0]!
-      const qualified = `${shell.pluginId}:${shell.id}`
-      const isCurrent =
-        activeShellId !== undefined && (activeShellId === qualified || activeShellId === shell.id)
-      const isDefault = qualified === defaultShellId || shell.id === defaultShellId
-      return (
-        <Button
-          size="sm"
-          variant={isCurrent ? "secondary" : "outline"}
-          disabled={isCurrent || locked}
-          data-plugin-apply-shell={qualified}
-          onClick={() => {
-            if (!isDefault && !askConfirmFormFactor(pluginName, formFactors)) return
-            setActiveShell(isDefault ? undefined : qualified)
-          }}
-        >
-          {isCurrent && <Check data-icon="inline-start" />}
-          {t(isCurrent ? "activeShellBadge" : "useShell")}
-        </Button>
-      )
-    }
-
-    if (!activeShellSupportsThemes) return null
-
-    const pluginThemes = uiSnapshot.themes.filter((theme) => theme.pluginId === pluginId)
-    if (pluginThemes.length > 1) {
-      const anyActive = pluginThemes.some(
-        (theme) => activeThemeId === `${theme.pluginId}:${theme.id}` || activeThemeId === theme.id
-      )
-      return (
-        <Button
-          size="sm"
-          variant={anyActive ? "secondary" : "outline"}
-          disabled={locked}
-          data-plugin-choose-theme={pluginId}
-          onClick={() => openThemeSettings?.()}
-        >
-          {anyActive ? <Check data-icon="inline-start" /> : <Palette data-icon="inline-start" />}
-          {t("chooseTheme")}
-        </Button>
-      )
-    }
-
-    if (pluginThemes.length === 1) {
-      const theme = pluginThemes[0]!
-      const isDefaultTheme = theme.css.trim().length === 0
-      const qualified = isDefaultTheme ? "" : `${theme.pluginId}:${theme.id}`
-      const isCurrent = isDefaultTheme
-        ? !activeThemeId ||
-          activeThemeId === "default" ||
-          activeThemeId === `${theme.pluginId}:${theme.id}`
-        : activeThemeId === qualified || activeThemeId === theme.id
-      return (
-        <Button
-          size="sm"
-          variant={isCurrent ? "secondary" : "outline"}
-          disabled={isCurrent || locked}
-          data-plugin-apply-theme={qualified || "default"}
-          onClick={() => setActiveTheme?.(qualified || undefined)}
-        >
-          {isCurrent && <Check data-icon="inline-start" />}
-          {t(isCurrent ? "activeThemeBadge" : "applyTheme")}
-        </Button>
-      )
-    }
-
-    return null
-  }
+  ): ReactNode =>
+    renderPluginAppearanceAction(
+      {
+        t,
+        uiSnapshot,
+        activeShellId,
+        defaultShellId,
+        activeThemeId,
+        locked,
+        currentFormFactor,
+        confirmPrompt: confirmUninstall,
+        setActiveShell,
+        setActiveTheme,
+        openThemeSettings,
+      },
+      pluginId,
+      status,
+      pluginName,
+      formFactors
+    )
 
   const handleOpenPluginDetail = (id: string): void => {
     if (isMobile) {
@@ -945,7 +891,10 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                               disabled={locked}
                               onClick={() => {
                                 if (askConfirmUninstall(plugin.name)) {
-                                  void runAction(plugin.id, () => uninstallPlugin(plugin.id))
+                                  void runAction(plugin.id, async () => {
+                                    await uninstallPlugin(plugin.id)
+                                    clearSessionInstalled?.(plugin.id)
+                                  })
                                 }
                               }}
                             >
@@ -988,6 +937,8 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         busyId={busyId}
         installing={installing}
         locked={locked}
+        pinnedInstalledIds={pinnedInstalledIds}
+        onResetPinnedInstalled={() => clearSessionInstalled?.()}
         onInstallRelease={(plugin, isUpdate) => void handleInstallRelease(plugin, isUpdate)}
         onEnableBundle={(bundle) => void handleEnableBundle(bundle)}
         onOpenPluginDetail={handleOpenPluginDetail}
@@ -1057,6 +1008,9 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                 uninstallPlugin={uninstallPlugin}
                 installFromUrl={installFromUrl}
                 confirmUninstall={confirmUninstall}
+                renderAppearanceAction={renderAppearanceAction}
+                onInstalled={markSessionInstalled}
+                onUninstalled={clearSessionInstalled}
                 openPluginDetail={(nextId) => setDetailPluginId(nextId)}
                 navigateBack={() => setDetailPluginId(null)}
               />

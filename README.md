@@ -1,5 +1,5 @@
 > HarmonyOS 移植源码与发布仓库：**houzijun3/orahako-hmos**。
-> 基于 Youwenqwq/orahako v0.15.0-canary.21，保留原项目 GPL-3.0 许可证和版权声明。
+> 基于 Youwenqwq/orahako v0.15.0-canary.22，保留原项目 GPL-3.0 许可证和版权声明。
 > 鸿蒙修改日期：2026-12-08；修改与来源见 [NOTICE](harmony/NOTICE) 和 [来源记录](harmony/ATTRIBUTION.md)。
 > 开发与构建见 [DevEco 工作流](harmony/DEVECO.md)，真机验收见 [验证记录](harmony/VERIFICATION.md)。
 

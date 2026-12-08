@@ -33,6 +33,7 @@ export interface MarketSortOptions {
   readonly currentFormFactor: PluginFormFactor
   readonly installedById: ReadonlyMap<string, MarketInstalledEntry>
   readonly bundlePluginIds: ReadonlySet<string>
+  readonly pinnedInstalledIds?: ReadonlySet<string>
 }
 
 export function collectBundlePluginIds(bundles: readonly MarketplaceBundle[]): Set<string> {
@@ -88,6 +89,7 @@ export function sortMarketPlugins(
     currentFormFactor,
     installedById,
     bundlePluginIds,
+    pinnedInstalledIds,
   } = options
   const collatorLocale = locale === "zh" ? "zh-CN" : "en"
 
@@ -98,7 +100,10 @@ export function sortMarketPlugins(
       const hasUpdate = Boolean(
         installed && release && !plugin.withdrawn && semver.gt(release.version, installed.version)
       )
-      const actionRank = hasUpdate ? 0 : installed ? 2 : 1
+      // Keep plugins installed during the active session in place so immediate post-install
+      // actions (e.g. "Apply theme") do not jump to the bottom or get folded out of sight.
+      const keepInPlace = Boolean(pinnedInstalledIds?.has(plugin.id))
+      const actionRank = hasUpdate ? 0 : installed && !keepInPlace ? 2 : 1
       return [
         plugin.id,
         {

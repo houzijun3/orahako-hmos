@@ -94,7 +94,7 @@ import {
   sortMarketPlugins,
   type MarketSortMode,
 } from "./market-helpers"
-import { WithdrawnNotice } from "./shared"
+import { exclusiveFormFactor, WithdrawnNotice } from "./shared"
 
 type TranslateFn = (
   key: TranslationKeyOf<PluginsDictionary>,
@@ -160,6 +160,8 @@ export interface MarketSectionProps {
   readonly busyId: string | null
   readonly installing: readonly string[]
   readonly locked: boolean
+  readonly pinnedInstalledIds?: ReadonlySet<string>
+  readonly onResetPinnedInstalled?: () => void
   readonly onInstallRelease: (plugin: MarketplacePlugin, isUpdate: boolean) => void
   readonly onEnableBundle: (bundle: MarketplaceBundle) => void
   readonly onOpenPluginDetail?: (id: string) => void
@@ -171,13 +173,6 @@ export interface MarketSectionProps {
     pluginName: string,
     formFactors?: readonly PluginFormFactor[]
   ) => ReactNode
-}
-
-function exclusiveFormFactor(
-  formFactors?: readonly PluginFormFactor[]
-): PluginFormFactor | undefined {
-  if (!formFactors || formFactors.length !== 1) return undefined
-  return formFactors[0]
 }
 
 export function PluginIcon({
@@ -250,6 +245,8 @@ export function MarketSection(props: MarketSectionProps) {
     busyId,
     installing,
     locked,
+    pinnedInstalledIds,
+    onResetPinnedInstalled,
     onInstallRelease,
     onEnableBundle,
     onOpenPluginDetail,
@@ -363,6 +360,7 @@ export function MarketSection(props: MarketSectionProps) {
       currentFormFactor,
       installedById,
       bundlePluginIds,
+      pinnedInstalledIds,
     }),
     [
       appVersion,
@@ -372,6 +370,7 @@ export function MarketSection(props: MarketSectionProps) {
       locale,
       mode,
       nativeCapabilities,
+      pinnedInstalledIds,
       platform,
       sortMode,
     ]
@@ -406,7 +405,12 @@ export function MarketSection(props: MarketSectionProps) {
       ) {
         return false
       }
-      if (mode === "categories" && hideInstalled && installedById.has(plugin.id)) {
+      if (
+        mode === "categories" &&
+        hideInstalled &&
+        installedById.has(plugin.id) &&
+        !pinnedInstalledIds?.has(plugin.id)
+      ) {
         return false
       }
       if (normalizedQuery) {
@@ -427,6 +431,7 @@ export function MarketSection(props: MarketSectionProps) {
     locale,
     mode,
     normalizedQuery,
+    pinnedInstalledIds,
     sortOptions,
   ])
 
@@ -466,6 +471,7 @@ export function MarketSection(props: MarketSectionProps) {
     setSearchQuery("")
     setSelectedCategory("all")
     setHideInstalled(false)
+    onResetPinnedInstalled?.()
   }
 
   const toggleGroupExpanded = (groupId: string) => {
@@ -990,7 +996,10 @@ export function MarketSection(props: MarketSectionProps) {
                   type="button"
                   data-market-hide-installed=""
                   aria-pressed={hideInstalled}
-                  onClick={() => setHideInstalled((prev) => !prev)}
+                  onClick={() => {
+                    onResetPinnedInstalled?.()
+                    setHideInstalled((prev) => !prev)
+                  }}
                   className={cn(
                     "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition-colors",
                     hideInstalled

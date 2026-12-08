@@ -1,11 +1,11 @@
 Orahako HarmonyOS port (orahako-hmos)
 
 Upstream: https://github.com/Youwenqwq/orahako
-Base: 0.15.0-canary.21 + SDK 0.3.5, 16609190369bf876e4b0329e8f411085d0c38bd3
+Base: 0.15.0-canary.22 + SDK 0.3.6, 5795735c334279f1cdb19ea14f6e81b7f7d2885a
 Port: https://github.com/houzijun3/orahako-hmos
 
 This is a modified version of Orahako, maintained by houzijun3.
-Modification date: 2026-12-08.
+Modification date: 2026-12-09.
 Changes include the HarmonyOS ArkWeb/ArkTS host, native networking and
 secure storage, platform and plugin integration, build/signing scripts,
 and development, verification and source-release documentation.
@@ -26,6 +26,8 @@ Version 0.1.7 integrates 21 upstream commits including SDK 0.3.5, updater startu
 fixes, network diagnostics layout, evaluation caching and schedule gestures.
 Harmony retains manual HAP download/save and does not execute Android updates.
 Build cache overrides are opt-in; generic scripts no longer impose local drive rules.
+The 2026-12-09 source-only sync adds dynamic MFA discovery, WeChat re-auth
+fixes and plugin manager improvements. The published 0.1.7 release is unchanged.
 See the Git history and ATTRIBUTION.md for the changes and reused code.
 
 The upstream authors and contributors retain their existing copyrights.
