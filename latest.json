@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "bundleName": "me.uwen.orahako",
-  "versionName": "0.1.7",
-  "versionCode": 8,
-  "sourceCommit": "2d621f2761e0e76192f28f7af842e467d0730745",
+  "versionName": "0.1.8",
+  "versionCode": 9,
+  "sourceCommit": "3721d8d25313f006eb5d81e2bd4da4ed5d9505fd",
   "artifact": {
-    "name": "orahako-0.15.0-canary.21-harmony-0.1.7-unsigned.hap",
-    "size": 5418954,
-    "sha256": "10eca6f77adc1e1595dd49e291a43c71a5b3cd62293018ed3f92c01c1e25d056",
+    "name": "orahako-0.15.0-canary.22-harmony-0.1.8-unsigned.hap",
+    "size": 5432605,
+    "sha256": "90d006a5b30e9d7c8e9a85b489bbea95e623e22d7fa350f6c0da312d8c3a1701",
     "unsigned": true
   },
-  "tag": "hmos-v0.1.7",
-  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.7/orahako-0.15.0-canary.21-harmony-0.1.7-unsigned.hap",
-  "body": "## 更新说明\n\n### 新功能\n\n- **新版插件市场**：新增发现、分类、已安装三个页签，支持顶栏搜索、排序和分类折叠。\n- **课表标记**：同步上游课表标记能力。\n\n### Bug 修复\n\n- **登录与请求处理**：同步登录重定向保护、会话状态检查和网络错误识别修复。\n- **桌面导航**：修复插件页签受网络提示挤压和页面切换时重复滚动条的问题。\n\n### 改进\n\n- **桌面布局**：同步总览分栏、布局编辑和成绩、评教摘要展示调整。\n- **同步上游 canary.21**：合入截至 1660919 的 30 个提交，SDK 升至 0.3.5；鸿蒙为 0.1.7 / versionCode 8。\n- **统计版本区分**：开启匿名统计后，同时携带 Web 版本和独立鸿蒙版本号；沿用现有统计开关与端点。\n\n鸿蒙继续仅手动检查、下载、校验和保存 HAP，不调用安装器。新增运动传感器接口在鸿蒙上仍标记为未实现。\n\n公开附件为**未签名 HAP**，需使用自己的开发者证书签名后安装。附件同时提供完整 GPL 对应源码、确切提交、更新元数据与 SHA-256 文件；个人签名包不公开上传。\n\n### 验证\n\n659 项单测、13 项原生桥契约、类型/架构/格式检查、Web/ArkTS/HAP 构建通过。浏览器模拟桥回归通过。Android 因本机缺少 SDK 未完成检查。本轮按用户要求未连接或测试手机，真机行为未复测。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.6...hmos-v0.1.7\n"
+  "tag": "hmos-v0.1.8",
+  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.8/orahako-0.15.0-canary.22-harmony-0.1.8-unsigned.hap",
+  "body": "## 更新说明\n\n### 破坏性变更\n\n- 自定义二次认证插件需适配 SDK 0.3.6 的动态 MFA / 通用二维码接口，并将 minAppVersion 设为 >=0.15.0-canary.22。\n\n### 新功能\n\n- 二次认证根据账号实际支持的方式显示选项，可呈现短信、今日校园、微信扫码或动态口令。\n\n### Bug 修复\n\n- 修复微信扫码二次认证未切换验证类型，导致部分账号无法正常开始扫码的问题。\n- 新安装插件保留在当前列表位置，避免安装后立即消失或跳动。\n\n### 改进\n\n- 插件详情增加应用、主题与外观相关操作。\n- 开启插件市场后，插件入口默认进入“发现”页；侧载 ZIP 请进入“已安装”页。\n- 同步上游 8 条提交，Web 0.15.0-canary.22、SDK/CLI 0.3.6；鸿蒙版本 0.1.8，版本码 9。\n\n## 下载与安装\n\n附件 HAP 为 **unsigned 未签名包**，需要使用自己的开发者证书签名后安装；覆盖安装需沿用已安装版本的签名身份。应用内“检查更新”仅负责下载、校验和保存 HAP，不自动安装。\n\n附带完整对应源码、确切提交与 SHA-256 校验文件，继续遵循 GPL-3.0。个人证书、设备 profile 和签名调试包不公开分发。\n\n本轮完成电脑端测试、Web/ArkTS/HAP 构建及浏览器模拟桥验证；按用户要求未做手机测试，不将模拟结果当作真机验收。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.7...hmos-v0.1.8\n"
 }
