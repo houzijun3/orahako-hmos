@@ -7,6 +7,10 @@ import { zipSync, strToU8 } from "fflate"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const webVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version
+const { app: nativeApp } = JSON.parse(fs.readFileSync(path.join(root, "harmony/app/AppScope/app.json5"), "utf8"))
+const updateVersion = nativeApp.versionName.split(".").map((part, index) => index === 2 ? Number(part) + 1 : part).join(".")
+const updateTag = "hmos-v" + updateVersion
+const updateArtifactName = "orahako-" + updateVersion + "-unsigned.hap"
 const nativeSource = fs.readFileSync(
   path.join(root, "harmony/app/entry/src/main/ets/pages/Index.ets"),
   "utf8"
@@ -33,7 +37,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
   if (service === "app") {
-    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: "0.1.7", versionCode: 8 }
+    if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: nativeApp.versionName, versionCode: nativeApp.versionCode }
     if (method === "getEnvironmentInfo") return {
       collectedAt: "2026-12-04T12:00:00.000Z",
       sections: [
@@ -78,7 +82,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
     httpUrls.push(payload.url)
     if (payload.url.includes("/ciallo/app")) analyticsPayloads.push(JSON.parse(Buffer.from(payload.bodyBase64, "base64").toString("utf8")))
     if (payload.url === "https://market.example.test/plugins.json" || payload.url === "https://orahako.welain.com/api/plugins") return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify(marketIndex)).toString("base64") }
-    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: "0.1.8", versionCode: 9, sourceCommit: "a".repeat(40), artifact: { name: "orahako-0.1.8-unsigned.hap", size: 100, sha256: "b".repeat(64), unsigned: true }, tag: "hmos-v0.1.8", body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.8/orahako-0.1.8-unsigned.hap" })).toString("base64") }
+    if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: updateVersion, versionCode: nativeApp.versionCode + 1, sourceCommit: "a".repeat(40), artifact: { name: updateArtifactName, size: 100, sha256: "b".repeat(64), unsigned: true }, tag: updateTag, body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/" + updateTag + "/" + updateArtifactName })).toString("base64") }
     return {
       status: 200,
       url: payload.url,
@@ -145,7 +149,7 @@ try {
   await page.locator('input[type="password"]').waitFor()
   await page.locator("[data-onboarding-wizard]").waitFor({ state: "hidden" })
   await waitForBoot()
-  assert(analyticsPayloads.some(payload => payload.platform === "harmony" && payload.version === webVersion && payload.harmonyVersion === "0.1.7"), "Packaged telemetry includes the exact Harmony and Web versions")
+  assert(analyticsPayloads.some(payload => payload.platform === "harmony" && payload.version === webVersion && payload.harmonyVersion === nativeApp.versionName), "Packaged telemetry includes the exact Harmony and Web versions")
   assert(requests.includes("native/describe"))
   assert(requests.includes("secure/getItem"))
   assert.deepEqual(errors, [])

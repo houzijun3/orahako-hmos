@@ -27,7 +27,8 @@ fixes, network diagnostics layout, evaluation caching and schedule gestures.
 Harmony retains manual HAP download/save and does not execute Android updates.
 Build cache overrides are opt-in; generic scripts no longer impose local drive rules.
 The 2026-12-09 source-only sync adds dynamic MFA discovery, WeChat re-auth
-fixes and plugin manager improvements. The published 0.1.7 release is unchanged.
+fixes and plugin manager improvements. Version 0.1.8 publishes these changes
+as a new HAP (versionCode 9), retaining manual unsigned HAP download/save.
 See the Git history and ATTRIBUTION.md for the changes and reused code.
 
 The upstream authors and contributors retain their existing copyrights.
