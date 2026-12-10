@@ -1,6 +1,6 @@
 {
   "name": "orahako",
-  "version": "0.15.0-canary.25",
+  "version": "0.15.0-canary.27",
   "type": "module",
   "private": true,
   "scripts": {
@@ -67,7 +67,7 @@
     "@orahako/runtime-ui": "workspace:*",
     "@orahako/sdk": "workspace:*",
     "@orahako/theme-default": "workspace:*",
-    "@orahako/ui-activation": "workspace:*",
+    "@orahako/ui-edge-proxy": "workspace:*",
     "@orahako/ui-analytics": "workspace:*",
     "@orahako/ui-announcement": "workspace:*",
     "@orahako/ui-mfa": "workspace:*",

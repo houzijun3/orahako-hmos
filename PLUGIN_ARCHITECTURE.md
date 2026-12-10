@@ -16,7 +16,7 @@ packages/core/kernel              @orahako/kernel：PluginHost、ZIP、IndexedDB
 packages/core/ui-primitives       @orahako/ui-primitives：无状态 UI 原语
 packages/runtime/{slots,router,ui,i18n,settings,storage,http,native,packages}
 packages/edu/{sdk,runtime,kit}    @orahako/academic-sdk 及可选教务运行时和无 React 算法
-packages/client/*                 Shell、设置、资料、管理器、激活、更新、主题等
+packages/client/*                 Shell、设置、资料、管理器、边缘代理、更新、主题等
 packages/plugins/*                Provider、横切插件和自治业务插件
 packages/bundle/{platform,academic,ysu}
 ```
@@ -33,7 +33,7 @@ packages/bundle/{platform,academic,ysu}
 
 非教务应用只需选择 `platform`（可选配自己的 Shell 和功能插件），不应叠加 `academic` 或依赖它的 `ysu`。通用插件必须能在没有 `provider`、`session`、`query` 的情况下启动。层可插入条目、替换整份插件配置或停用条目，不会删除条目；重复条目和未知 patch ID 会报错。
 
-Web 部署按需插入 Activation 插件用于同源代理鉴权；Android 与普通组合不安装该插件。
+PWA 部署插入 Edge Proxy 插件，用于配置内置或自托管代理及鉴权；Android、Harmony 与普通组合不安装该插件。
 
 ## 静态入口与根查询路由
 

@@ -2,8 +2,8 @@
 
 主项目来自 Youwenqwq/orahako，沿用仓库根目录 GPLv3 LICENSE。
 移植起点：`v0.15.0-canary.11`，commit `6dbbcf9c75952b96c9d9c14313edccb9945326fc`。
-当前源码已同步至 `0.15.0-canary.25` / SDK `0.3.8`，commit
-`fa75ee0ff757fb36edf2202285c665fc6324332d`（2026-12-10）；
+当前源码已同步至 `0.15.0-canary.27` / SDK `0.3.9`，commit
+`09cf83f599f3e7462f25167eedf7eb45bacb2d0f`（2026-12-11）；
 当前上游信息记录在 `provenance.json`。移植仓库为 `houzijun3/orahako-hmos`，
 保留上游 Git 历史、LICENSE 和已有版权声明。鸿蒙移植及开发流程修改日期为 2026-12-04；
 修改范围见 [NOTICE](NOTICE) 和 Git 提交差异。整体继续按 GPL-3.0 开放源码。

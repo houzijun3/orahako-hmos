@@ -29,11 +29,11 @@ afterEach(() => vi.unstubAllGlobals())
 describe("platform-only application composition", () => {
   it("does not include YSU or deployment-specific plugins", () => {
     const bundleIds = platformBundle.plugins.map(({ id }) => id)
-    expect(bundleIds).not.toContain("orahako.activation")
+    expect(bundleIds).not.toContain("orahako.edge-proxy")
     expect(bundleIds).not.toContain("orahako.meter")
     expect(bundleIds).not.toContain("orahako.mfa")
     const pluginIds = platformPlugins.map(({ manifest }) => manifest.id)
-    expect(pluginIds).not.toContain("orahako.activation")
+    expect(pluginIds).not.toContain("orahako.edge-proxy")
     expect(pluginIds).not.toContain("orahako.meter")
     expect(pluginIds).not.toContain("orahako.mfa")
   })
@@ -68,7 +68,7 @@ describe("platform-only application composition", () => {
       ] as const) {
         expect(host.runtime.context.get(service)).toBeUndefined()
       }
-      expect(host.runtime.get("orahako.activation")).toBeUndefined()
+      expect(host.runtime.get("orahako.edge-proxy")).toBeUndefined()
       expect(host.runtime.get("orahako.meter")).toBeUndefined()
       expect(host.runtime.get("orahako.shell")?.status).toBe("active")
       expect(host.navigation?.resolve("me")).toMatchObject({

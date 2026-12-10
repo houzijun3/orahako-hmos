@@ -13,16 +13,16 @@ const { name: appName, nameEn: appNameEn, deepLinkScheme } = appIdentity
 const repoUrl = "https://github.com/houzijun3/orahako-hmos"
 const schools = [{ id: "ysu", name: "燕山大学", nameEn: "Yanshan University" }] as const
 
-export type DeploymentTarget = "native" | "edgeone-pwa" | "harmony"
+export type DeploymentTarget = "native" | "pwa" | "harmony"
 
-export const EDGEONE_PWA_DEPLOYMENT = "edgeone-pwa"
+export const PWA_DEPLOYMENT = "pwa"
 
-/** Only the EdgeOne deployment script sets this build-time marker. */
+/** Web PWA deployment builds set this build-time marker (`APP_DEPLOYMENT=pwa`). */
 export function resolveDeploymentTarget(
   configured: string | undefined = process.env.NEXT_PUBLIC_APP_DEPLOYMENT
 ): DeploymentTarget {
   if (configured === "harmony") return "harmony"
-  return configured === EDGEONE_PWA_DEPLOYMENT ? EDGEONE_PWA_DEPLOYMENT : "native"
+  return configured === PWA_DEPLOYMENT ? PWA_DEPLOYMENT : "native"
 }
 
 export interface DefaultCompositionOptions {
@@ -101,11 +101,11 @@ const deployment: CompositionLayer = {
   ],
 }
 
-const edgeonePwaLayer: CompositionLayer = {
-  id: "orahako.default.edgeone-pwa",
+const pwaLayer: CompositionLayer = {
+  id: "orahako.default.pwa",
   plugins: [
     {
-      insert: [{ id: "orahako.activation", config: { required: true }, protected: true }],
+      insert: [{ id: "orahako.edge-proxy", config: {}, protected: true }],
     },
   ],
 }
@@ -114,12 +114,12 @@ export function createDefaultCompositionSource(
   options: DefaultCompositionOptions = {}
 ): CompositionSource {
   const deploymentTarget = options.deployment ?? resolveDeploymentTarget()
-  const pwa = deploymentTarget === EDGEONE_PWA_DEPLOYMENT
+  const pwa = deploymentTarget === PWA_DEPLOYMENT
   const harmony = deploymentTarget === "harmony"
   const composition = composeBundles(
     "orahako.default",
     [platformBundle, academicBundle, ysuBundle],
-    pwa ? [deployment, edgeonePwaLayer] : [deployment]
+    pwa ? [deployment, pwaLayer] : [deployment]
   )
   if (harmony) {
     // Every advertised capability must be backed by this HAP, rather than Android companions.
@@ -139,7 +139,7 @@ export function createDefaultCompositionSource(
     appVersion,
     appBuild,
     composition,
-    plugins: createDefaultPlugins({ activation: pwa }),
+    plugins: createDefaultPlugins({ edgeProxy: pwa }),
   }
 }
 

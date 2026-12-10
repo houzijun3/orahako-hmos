@@ -30,6 +30,7 @@ marketIndex.plugins[0].repository = "example/harmony-smoke"
 marketIndex.plugins.push({ ...marketIndex.plugins[0], id: "org.example.android-only", name: "Android-only fixture", versions: marketIndex.plugins[0].versions.map(release => ({ ...release, platforms: ["android"] })) })
 const nativeCapabilitiesInvoked = []
 const secure = new Map()
+let delayNextHello = false
 const capabilities = [
   { id: "native.files", version: 1, methods: ["saveImageToGallery", "exportTextFile"] },
   { id: "native.webview", version: 1, methods: ["initSafeArea", "check"] },
@@ -39,6 +40,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   const { service, method, payload } = JSON.parse(message)
   requests.push(`${service}/${method}`)
   if (service === "app") {
+    if (method === "hello" && delayNextHello) { delayNextHello = false; await new Promise(resolve => setTimeout(resolve, 10000)) }
     if (method === "getInfo") return { bundleName: "me.uwen.orahako", versionName: nativeApp.versionName, versionCode: nativeApp.versionCode }
     if (method === "getEnvironmentInfo") return {
       collectedAt: "2026-12-04T12:00:00.000Z",
@@ -84,7 +86,7 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
     httpUrls.push(payload.url)
     if (payload.url.includes("/ciallo/app")) analyticsPayloads.push(JSON.parse(Buffer.from(payload.bodyBase64, "base64").toString("utf8")))
     if (payload.url.endsWith("/stats.json") || payload.url.endsWith("/plugins/stats")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, updatedAt: "2026-12-10T10:00:00Z", plugins: { "org.example.harmony-hello": { downloadsTotal: 123, downloads7d: 12, downloads30d: 45 } } })).toString("base64") }
-    if (payload.url.includes("example/harmony-smoke") && payload.url.endsWith("README.md")) return { status: 200, url: payload.url, headers: { "content-type": "text/plain" }, bodyBase64: Buffer.from("# Harmony README fixture\n\nLoaded through the native bridge.").toString("base64") }
+    if (payload.url.includes("example/harmony-smoke") && payload.url.endsWith("README.md")) return { status: 200, url: payload.url, headers: { "content-type": "text/plain" }, bodyBase64: Buffer.from("# Harmony README fixture\n\nLoaded through the native bridge.\n\n" + "Long README content for collapse verification.\n\n".repeat(30)).toString("base64") }
     if (payload.url === "https://market.example.test/plugins.json" || payload.url === "https://orahako.welain.com/api/plugins") return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify(marketIndex)).toString("base64") }
     if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: updateVersion, versionCode: nativeApp.versionCode + 1, sourceCommit: "a".repeat(40), artifact: { name: updateArtifactName, size: 100, sha256: "b".repeat(64), unsigned: true }, tag: updateTag, body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/" + updateTag + "/" + updateArtifactName })).toString("base64") }
     return {
@@ -271,11 +273,12 @@ try {
   await waitForBoot()
   // A scoped task keeps the real activity panel visible without contacting a school.
   // This ZIP exists only in the browser fixture and is never bundled with the app.
-  const probeManifest = { id: "org.example.network-panel-probe", name: "Network panel probe", version: "1.0.0", apiVersion: 1, kind: "feature", entry: "index.js", platforms: ["harmony"], inject: ["http", "ui"], providerIndependent: true }
+  const probeManifest = { id: "org.example.network-panel-probe", name: "Network panel probe", version: "1.0.0", apiVersion: 1, kind: "feature", entry: "index.js", platforms: ["harmony"], inject: ["http", "ui", "slots"], providerIndependent: true }
   const probeCode = `import { definePlugin } from "@orahako/sdk";
     import { createElement } from "react";
-    export default definePlugin({ manifest: ${JSON.stringify(probeManifest)}, inject: ["http", "ui"],
+    export default definePlugin({ manifest: ${JSON.stringify(probeManifest)}, inject: ["http", "ui", "slots"],
       apply(ctx) {
+        ctx.slots.inject("shell.dock", () => ctx.slots.register({ id: "probe-dock", slot: "shell.dock" }, () => createElement("div", { "data-probe-dock": "", style: { height: 40 } }, "Dock fixture")));
         let task;
         ctx.effect(() => () => task?.cancel());
         ctx.ui.registerPage({ id: "index", route: "network-panel-probe", requiresProvider: false,
@@ -293,6 +296,17 @@ try {
   await (await picker).setFiles({ name: "network-panel-probe.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({ "manifest.json": strToU8(JSON.stringify(probeManifest)), "index.js": strToU8(probeCode) })) })
   await page.getByText("Network panel probe", { exact: true }).first().waitFor()
   await waitForBoot()
+  for (const width of [360, 412, 1366]) {
+    await page.setViewportSize({ width, height: 915 })
+    await page.locator("[data-probe-dock]").waitFor()
+    await page.waitForFunction(() => {
+      const nav = document.querySelector("[data-shell-bottom-nav]")?.getBoundingClientRect().height ?? 0
+      const dock = document.querySelector("[data-shell-dock]")?.getBoundingClientRect()
+      const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--shell-bottom-inset"))
+      return dock && Math.abs(inset - nav - dock.height) < 1 && Math.abs(dock.bottom - (innerHeight - nav)) < 1
+    })
+    await page.screenshot({ path: path.join(root, "harmony/test-results/dock-" + width + ".png") })
+  }
   for (const [label, selector] of [["调试", "[data-network-debug-panel]"], ["详细", "[data-network-detailed-bar]"]]) {
     for (const width of [360, 412, 1366]) for (const dark of [false, true]) {
       await page.setViewportSize({ width, height: 915 })
@@ -371,17 +385,43 @@ try {
   await page.getByRole("option", { name: "名称", exact: true }).click()
   await page.getByText("Harmony 插件验证", { exact: true }).first().click()
   await page.locator("[data-detail-readme]").getByRole("heading", { name: "Harmony README fixture" }).waitFor()
+  const readme = page.locator("[data-detail-readme]")
+  await page.locator("[data-detail-readme-toggle]").waitFor()
+  assert.equal(await readme.getAttribute("data-detail-readme-expanded"), "false")
+  await page.locator("[data-detail-readme-toggle]").click()
+  assert.equal(await readme.getAttribute("data-detail-readme-expanded"), "true")
+  await page.locator("[data-detail-readme-toggle]").click()
+  assert.equal(await readme.getAttribute("data-detail-readme-expanded"), "false")
   await page.locator('[data-detail-downloads="org.example.harmony-hello"]').waitFor()
   assert(httpUrls.some(url => url.endsWith("/stats.json")), "Market stats use the Harmony native transport")
   assert(httpUrls.some(url => url.includes("example/harmony-smoke") && url.endsWith("README.md")), "README uses the Harmony native transport")
   assert.equal(await page.getByText("Android-only fixture", { exact: true }).count(), 0)
   assert(!nativeCapabilitiesInvoked.includes("native.media-playback"), "Harmony must not invoke unsupported native media playback")
   await page.screenshot({ path: path.join(root, "harmony/test-results/plugin-readme.png") })
+  await page.goto("https://orahako.local/?route=about")
+  await waitForBoot()
+  delayNextHello = true
+  await page.reload()
+  await page.locator("[data-boot-slow]").waitFor()
+  await page.screenshot({ path: path.join(root, "harmony/test-results/slow-boot.png") })
+  await page.getByRole("button", { name: "以安全模式启动", exact: true }).click()
+  await page.getByRole("button", { name: "开源鸣谢", exact: true }).waitFor()
+  await waitForBoot()
+  assert.equal(await page.locator("[data-probe-dock]").count(), 0, "Safe mode skips installed external plugins")
+  await page.reload()
+  await page.getByRole("button", { name: "开源鸣谢", exact: true }).waitFor()
+  await waitForBoot()
+  await page.locator("[data-probe-dock]").waitFor()
+  assert(!httpUrls.some(url => url.includes("/api/proxy") || url.includes("/api/activate")), "Harmony never uses the PWA edge proxy")
   assert.deepEqual(errors, [])
   assert(!nativeCapabilitiesInvoked.includes("native.ota"), "Harmony must never invoke Android OTA")
   const report = {
     runtime: "Chromium with mocked native bridge; not a device test",
     harmonyVersionTelemetry: "pass (mock transport; packaged versions)",
+    longReadmeCollapseAndExpand: "pass",
+    slowBootSafeModeAndNormalReload: "pass (delayed mock handshake; external plugins skipped and restored)",
+    dockBottomInsets: "pass (360/412/1366 px)",
+    noPwaEdgeProxyRequests: "pass",
     pluginReadmeAndStatsViaNativeHttp: "pass",
     sideloadWarningBeforePickerAndCancellation: "pass",
     androidOnlyMarketPluginExcluded: "pass",

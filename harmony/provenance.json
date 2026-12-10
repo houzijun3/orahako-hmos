@@ -1,13 +1,13 @@
 {
   "upstreamRepository": "https://github.com/Youwenqwq/orahako",
-  "upstreamCommit": "fa75ee0ff757fb36edf2202285c665fc6324332d",
-  "upstreamVersion": "0.15.0-canary.25",
-  "harmonyVersion": "0.1.9",
+  "upstreamCommit": "09cf83f599f3e7462f25167eedf7eb45bacb2d0f",
+  "upstreamVersion": "0.15.0-canary.27",
+  "harmonyVersion": "0.1.10",
   "bundleName": "me.uwen.orahako",
   "origin": "https://orahako.local",
   "bridgeVersion": 1,
   "deviceAcceptance": "see-VERIFICATION.md",
   "portRepository": "https://github.com/houzijun3/orahako-hmos",
-  "modificationDate": "2026-12-10",
+  "modificationDate": "2026-12-11",
   "license": "GPL-3.0-only"
 }
