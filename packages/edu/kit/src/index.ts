@@ -128,6 +128,7 @@ export {
   type ExamWidgetSnapshot,
   type ScheduleWidgetSettings,
   type ScheduleWidgetSnapshot,
+  type ScheduleWidgetSnapshotOptions,
   type WidgetExam,
   type WidgetScheduleCourse,
   type WidgetWeekInfo,

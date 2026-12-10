@@ -411,9 +411,22 @@ function MobileBottomNav({
   const navRef = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
-    const nav = navRef.current
-    if (!nav || typeof document === "undefined" || !document.documentElement?.style) return
+    if (typeof document === "undefined" || !document.documentElement?.style) return
     const root = document.documentElement
+    return () => {
+      root.style.removeProperty("--mobile-bottom-nav-height")
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (typeof document === "undefined" || !document.documentElement?.style) return
+    const root = document.documentElement
+    if (tabs.length === 0) {
+      root.style.removeProperty("--mobile-bottom-nav-height")
+      return
+    }
+    const nav = navRef.current
+    if (!nav) return
     const updateHeight = () => {
       const height = nav.getBoundingClientRect?.().height ?? 0
       if (height > 0) {
@@ -426,11 +439,7 @@ function MobileBottomNav({
       observer.observe(nav, { box: "border-box" })
       return () => {
         observer.disconnect()
-        root.style.removeProperty("--mobile-bottom-nav-height")
       }
-    }
-    return () => {
-      root.style.removeProperty("--mobile-bottom-nav-height")
     }
   }, [tabs.length])
 

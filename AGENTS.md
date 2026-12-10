@@ -70,7 +70,7 @@ scripts/deploy-website.sh                    # 构建 APP_BASE_PATH=/app 并部�
 2. **先跑验证再交付**：至少运行受影响的 `pnpm run test`、`pnpm run typecheck`、`pnpm run format:check`；涉及架构/公共导出/包边界时加跑 `pnpm run verify-architecture` 与 `pnpm run lint`；涉及 Android 时跑 `verifyNativeComposition testDebugUnitTest`。
 3. **范围不偷懒**：做全局审计或统一样式改造时，覆盖全部内置插件以及移动端 + 桌面端，不以局部样本代替全局。
 4. **插件发版勿忘版本号**：外部插件有实质改动准备发布时，记得同步递增 `manifest.json` 版本号并跑打包校验。
-5. **公共 npm 包发版同步更新插件仓库**：发布新版 `@orahako/cli` / `@orahako/sdk` 后（尤其涉及 manifest 字段、打包快照或市场校验变更时），同步提 PR 升级 `../plugin-registry` 锁定的 `@orahako/cli` 与 `@orahako/sdk` 版本（含 `package.json`、`pnpm-lock.yaml` 及 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`）。
+5. **公共 npm 包发版同步更新插件仓库**：发布新版 `@orahako/cli` / `@orahako/sdk` 后（尤其涉及 manifest 字段、打包快照或市场校验变更时），同步提 PR 升级 `../plugin-registry` 锁定的 `@orahako/cli` 与 `@orahako/sdk` 版本（含 `package.json`、`pnpm-lock.yaml` 及 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`）。注意：npmjs/Cloudflare 边缘缓存通常需 **3–5 分钟** 同步，发布后先耐心等待再安装，避免过早探测 tarball 触发边缘 404 负缓存；若旧版本仍在 24 小时 `minimumReleaseAge` 窗口内导致预检拦截，可先 `pnpm install --config.minimum-release-age=0 --registry=https://registry.npmjs.org/` 刷新锁文件，再跑 `pnpm install --frozen-lockfile && pnpm test` 严格复核。
 6. **统一英文提交信息**：commit 与 PR squash merge 统一使用英文 Conventional Commits（如 `feat(scope): ...`）；合并中文标题的 PR 时必须通过 `--subject` 指定英文提交标题。
 
 ## 社区回复建议（Issue / PR）

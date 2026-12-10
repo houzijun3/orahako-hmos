@@ -363,6 +363,46 @@ describe("@orahako/runtime-ui", () => {
     expect(runtime.get(duplicatePageChildren.manifest.id)?.error).toContain(
       "Plugin slot already declared: test.ui.page-child"
     )
+
+    const sharedPageChildren = definePlugin({
+      manifest: {
+        id: "example.page.shared-children",
+        name: "Shared Page Children",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+      },
+      inject: ["ui", "slots"],
+      apply(ctx) {
+        ctx.slots.declare({ name: "test.ui.page-child", kind: "list" })
+        ctx.ui.registerPage(
+          {
+            id: "first",
+            children: { "test.ui.page-child": { kind: "list" } },
+            declareChildren: false,
+          },
+          BlankView
+        )
+        ctx.ui.registerPage(
+          {
+            id: "second",
+            children: { "test.ui.page-child": { kind: "list" } },
+            declareChildren: false,
+          },
+          BlankView
+        )
+      },
+    })
+    runtime.register(sharedPageChildren, "external")
+    runtime.start(sharedPageChildren.manifest.id)
+    expect(runtime.get(sharedPageChildren.manifest.id)?.status).toBe("active")
+    expect(ui.findPage("example.page.shared-children", "first")).toBeDefined()
+    expect(ui.findPage("example.page.shared-children", "second")).toBeDefined()
+    runtime.stop(sharedPageChildren.manifest.id)
+    expect(slots.getSnapshot().declarations.some((d) => d.name === "test.ui.page-child")).toBe(
+      false
+    )
     runtime.dispose()
   })
 

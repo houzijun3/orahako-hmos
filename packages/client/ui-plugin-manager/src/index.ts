@@ -36,7 +36,10 @@ import {
   type PluginsHeaderActionsProps,
 } from "./header-actions"
 import { PluginsPage, type PluginsPageInject, type PluginsPageProps } from "./page"
+import { clearReadmeCache } from "./readme"
 import { UpdatesDot } from "./shared"
+import "./slots-declare"
+import { PLUGIN_DETAIL_PAGE_CHILDREN, PLUGIN_MANAGER_PAGE_CHILDREN } from "./slots-declare"
 import {
   pluginManagerPreferencesStore,
   type PluginManagerPreferencesState,
@@ -199,6 +202,7 @@ export const pluginManagerPlugin = definePlugin({
     ctx.effect(() => () => {
       unsubscribePrefNav()
       clearScopedNav()
+      clearReadmeCache()
     })
 
     ctx.slots.inject("shell.header.actions", () =>
@@ -239,6 +243,10 @@ export const pluginManagerPlugin = definePlugin({
 
     let pullRefreshHandler: (() => Promise<void>) | undefined
 
+    ctx.slots.declare({ name: "plugins.market.toolbar", kind: "list" })
+    ctx.slots.declare({ name: "plugins.market.view", kind: "chain" })
+    ctx.slots.declare({ name: "plugins.detail.footer", kind: "list" })
+
     ctx.ui.registerPage(
       {
         id: "plugins",
@@ -248,6 +256,8 @@ export const pluginManagerPlugin = definePlugin({
         requiresProvider: false,
         parent: "me",
         dictionary: pluginsDictionary,
+        children: PLUGIN_MANAGER_PAGE_CHILDREN,
+        declareChildren: false,
         store: preferencesStore,
         pullRefresh: {
           onRefresh: async () => {
@@ -345,6 +355,8 @@ export const pluginManagerPlugin = definePlugin({
         requiresProvider: false,
         parent: "plugins",
         dictionary: pluginsDictionary,
+        children: PLUGIN_DETAIL_PAGE_CHILDREN,
+        declareChildren: false,
         inject: (): PluginDetailPageInject => ({
           enablePlugin: (id: string) => ctx.pluginManager.enable(id),
           disablePlugin: (id: string) => ctx.pluginManager.disable(id),

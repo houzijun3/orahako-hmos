@@ -81,7 +81,7 @@ describe("schedule widget snapshots", () => {
     ).toBeNull()
   })
 
-  it("includes personal single-date and recurring schedule entries while excluding exams", () => {
+  it("includes personal and exam schedule entries in the snapshot", () => {
     const snapshot = buildScheduleWidgetSnapshot(
       courses,
       currentWeek,
@@ -108,15 +108,21 @@ describe("schedule widget snapshots", () => {
           sourcePluginId: "orahako.exams",
           category: "exam",
           title: "高数期末",
+          location: "东区 205",
           date: "2026-09-09",
           weekDay: 3,
           time: { startMinute: 9 * 60, endMinute: 11 * 60 },
-          remindable: false,
+          remindable: true,
+          metadata: { seatNumber: "32" },
         },
-      ]
+      ],
+      {
+        examTitlePrefix: "【考试】",
+        formatSeat: (num) => `座位 ${num}`,
+      }
     )
 
-    expect(snapshot.courses).toHaveLength(2)
+    expect(snapshot.courses).toHaveLength(3)
     expect(snapshot.courses[1]).toEqual({
       name: "社团例会",
       classroom: "学生活动中心",
@@ -128,6 +134,18 @@ describe("schedule widget snapshots", () => {
       end_time: "20:30",
       date: "2026-09-09",
       category: "personal",
+    })
+    expect(snapshot.courses[2]).toEqual({
+      name: "【考试】高数期末",
+      classroom: "东区 205 · 座位 32",
+      week_day: 3,
+      week_list: [],
+      start_section: 0,
+      end_section: 0,
+      start_time: "09:00",
+      end_time: "11:00",
+      date: "2026-09-09",
+      category: "exam",
     })
   })
 })

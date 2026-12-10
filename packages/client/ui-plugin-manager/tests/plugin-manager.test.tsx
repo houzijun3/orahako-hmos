@@ -3835,4 +3835,512 @@ describe("@orahako/ui-plugin-manager", () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it("shows a pre-picker warning dialog for ZIP sideload and respects don't-show-again", async () => {
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-sideload-warn",
+        composition: {
+          id: "test.pm.sideload-warn",
+          version: 1,
+          defaults: {},
+          plugins: [
+            { id: slotRegistryPlugin.manifest.id, protected: true },
+            { id: uiRegistryPlugin.manifest.id, protected: true },
+            { id: routerRuntimePlugin.manifest.id, protected: true },
+            { id: i18nRegistryPlugin.manifest.id, protected: true },
+            { id: storageRuntimePlugin.manifest.id, protected: true },
+            { id: pluginManagerPlugin.manifest.id, protected: true },
+          ],
+        },
+        plugins: [
+          slotRegistryPlugin,
+          uiRegistryPlugin,
+          routerRuntimePlugin,
+          i18nRegistryPlugin,
+          storageRuntimePlugin,
+          pluginManagerPlugin,
+        ],
+      },
+      {
+        platformModules: { "@orahako/sdk": SdkNamespace },
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+    const dom = mountDom()
+
+    const clickNode = async (node: MiniDomNode | undefined) => {
+      expect(node).toBeDefined()
+      await act(async () => {
+        const props = findReactProps(node!)
+        const onClick = props.onClick as
+          ((e?: { stopPropagation(): void; isPropagationStopped(): boolean }) => void) | undefined
+        onClick?.({ stopPropagation() {}, isPropagationStopped: () => false })
+      })
+    }
+
+    try {
+      await host.bootstrap()
+      const router = host.runtime.context.get("router")!
+      router.replace({ route: "plugins", params: { tab: "installed" } })
+
+      const pageEntry = host.ui!.findPage("orahako.plugin-manager", "plugins")!
+      await dom.render(
+        <DialogScopeProvider container={dom.container as never} scopedModal>
+          <ContributionOutlet entry={pageEntry} slots={host.slots} i18n={host.i18n} />
+        </DialogScopeProvider>
+      )
+
+      const trigger = dom.container.findAll((node) =>
+        node.attributes.has("data-plugin-sideload-trigger")
+      )[0]
+      const fileInput = dom.container.findAll((node) =>
+        node.attributes.has("data-plugin-sideload-input")
+      )[0]!
+      const clickSpy = vi.fn()
+      ;(fileInput as unknown as { click: () => void }).click = clickSpy
+
+      // First click opens the warning dialog instead of triggering the file input.
+      await clickNode(trigger)
+      expect(clickSpy).not.toHaveBeenCalled()
+      expect(
+        dom.container.findAll((node) => node.attributes.has("data-plugin-sideload-dialog"))
+      ).toHaveLength(1)
+
+      // Check "不再提醒" and confirm -> triggers file picker and remembers preference.
+      const dontShow = dom.container.findAll((node) =>
+        node.attributes.has("data-plugin-sideload-dont-show")
+      )[0]
+      await clickNode(dontShow)
+      const confirmBtn = dom.container.findAll((node) =>
+        node.attributes.has("data-plugin-sideload-confirm")
+      )[0]
+      await clickNode(confirmBtn)
+      expect(clickSpy).toHaveBeenCalledTimes(1)
+      expect(
+        dom.container.findAll((node) => node.attributes.has("data-plugin-sideload-dialog"))
+      ).toHaveLength(0)
+
+      // Subsequent click goes straight to the file picker without reopening the dialog.
+      await clickNode(trigger)
+      expect(clickSpy).toHaveBeenCalledTimes(2)
+      expect(
+        dom.container.findAll((node) => node.attributes.has("data-plugin-sideload-dialog"))
+      ).toHaveLength(0)
+    } finally {
+      await dom.unmount()
+      host.dispose()
+    }
+  })
+
+  it("exposes market toolbar/view slots, detail footer slot, repository issues link, and device filter", async () => {
+    const marketIndex = {
+      schemaVersion: 1,
+      updatedAt: "2026-12-10T00:00:00Z",
+      plugins: [
+        {
+          id: "community.desktop-only",
+          name: "Desktop Canvas",
+          summary: "Desktop-only visual plugin",
+          author: "author-a",
+          trust: "verified",
+          repository: "orahako-community/desktop-canvas",
+          homepage: "https://github.com/orahako-community/desktop-canvas",
+          categories: ["appearance"],
+          versions: [
+            {
+              version: "1.0.0",
+              apiVersion: 1,
+              platforms: ["web"],
+              formFactors: ["desktop"],
+              zipUrl: "https://example.com/desktop-canvas-1.0.0.zip",
+              sha256: "a".repeat(64),
+              size: 1024,
+              publishedAt: "2026-12-10T00:00:00Z",
+            },
+          ],
+        },
+        {
+          id: "community.mobile-ready",
+          name: "Campus Helper",
+          summary: "Works everywhere",
+          author: "author-b",
+          trust: "verified",
+          repository: "orahako-community/campus-helper",
+          categories: ["campus"],
+          versions: [
+            {
+              version: "1.0.0",
+              apiVersion: 1,
+              platforms: ["web"],
+              zipUrl: "https://example.com/campus-helper-1.0.0.zip",
+              sha256: "b".repeat(64),
+              size: 2048,
+              publishedAt: "2026-12-10T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    }
+
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(marketIndex), { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+
+    const customizerPlugin = definePlugin({
+      manifest: {
+        id: "community.market-customizer",
+        name: "Market Customizer",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        providerIndependent: true,
+      },
+      inject: ["slots"] as const,
+      apply(ctx) {
+        ctx.slots.inject("plugins.market.toolbar", () =>
+          ctx.slots.register({ id: "topo-toggle", slot: "plugins.market.toolbar" }, (owner) => (
+            <button type="button" data-custom-topo-toggle={String(owner.filteredPlugins.length)}>
+              Topo ({owner.filteredPlugins.length})
+            </button>
+          ))
+        )
+        ctx.slots.inject("plugins.market.view", () =>
+          ctx.slots.register({ id: "topo-view", slot: "plugins.market.view" }, (owner) => (
+            <div data-custom-topo-view={String(owner.filteredPlugins.length)}>
+              <div data-custom-topo-list="">{owner.children}</div>
+              <button
+                type="button"
+                data-custom-topo-node="community.desktop-only"
+                onClick={() => owner.openPluginDetail("community.desktop-only")}
+              >
+                Map Node
+              </button>
+            </div>
+          ))
+        )
+        ctx.slots.inject("plugins.detail.footer", () =>
+          ctx.slots.register(
+            { id: "community-comments", slot: "plugins.detail.footer" },
+            (owner) => (
+              <div
+                data-custom-detail-footer={owner.pluginId}
+                data-custom-detail-dialog={String(owner.inDialog)}
+              >
+                Comments for {owner.marketPlugin?.name ?? owner.pluginId}
+              </div>
+            )
+          )
+        )
+      },
+    })
+
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-market-customizer",
+        composition: {
+          id: "test.pm.market-customizer",
+          version: 1,
+          defaults: {},
+          market: { indexUrl: "https://customizer.example.com/plugins.json" },
+          plugins: [
+            { id: slotRegistryPlugin.manifest.id, protected: true },
+            { id: uiRegistryPlugin.manifest.id, protected: true },
+            { id: routerRuntimePlugin.manifest.id, protected: true },
+            { id: i18nRegistryPlugin.manifest.id, protected: true },
+            { id: storageRuntimePlugin.manifest.id, protected: true },
+            { id: pluginManagerPlugin.manifest.id, protected: true },
+            { id: customizerPlugin.manifest.id },
+          ],
+        },
+        plugins: [
+          slotRegistryPlugin,
+          uiRegistryPlugin,
+          routerRuntimePlugin,
+          i18nRegistryPlugin,
+          storageRuntimePlugin,
+          pluginManagerPlugin,
+          customizerPlugin,
+        ],
+      },
+      {
+        platformModules: { "@orahako/sdk": SdkNamespace },
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+
+    const dom = mountDom({ mobile: true })
+    try {
+      await host.bootstrap()
+      host.preferences.setMarketEnabled(true)
+      const router = host.runtime.context.get("router")!
+      router.replace({ route: "plugins", params: { tab: "categories" } })
+
+      const pageEntry = host.ui!.findPage("orahako.plugin-manager", "plugins")!
+      await dom.render(
+        <DialogScopeProvider container={dom.container as never} scopedModal>
+          <ContributionOutlet entry={pageEntry} slots={host.slots} i18n={host.i18n} />
+        </DialogScopeProvider>
+      )
+
+      await vi.waitFor(() => {
+        expect(
+          dom.container.findAll((node) => node.attributes.has("data-custom-topo-toggle")).length
+        ).toBe(1)
+      })
+
+      // Custom toolbar & chain view slots receive the live filtered plugin count.
+      expect(
+        dom.container
+          .findAll((node) => node.attributes.has("data-custom-topo-toggle"))[0]
+          ?.attributes.get("data-custom-topo-toggle")
+      ).toBe("2")
+      expect(
+        dom.container
+          .findAll((node) => node.attributes.has("data-custom-topo-view"))[0]
+          ?.attributes.get("data-custom-topo-view")
+      ).toBe("2")
+
+      // On mobile, "This device only" toggle appears because community.desktop-only is desktop-only.
+      const deviceToggle = dom.container.findAll((node) =>
+        node.attributes.has("data-market-current-device")
+      )[0]
+      expect(deviceToggle).toBeDefined()
+      await act(async () => {
+        const onClick = findReactProps(deviceToggle!).onClick as (() => void) | undefined
+        onClick?.()
+      })
+      expect(
+        dom.container
+          .findAll((node) => node.attributes.has("data-custom-topo-view"))[0]
+          ?.attributes.get("data-custom-topo-view")
+      ).toBe("1")
+
+      // Clicking a map node in the custom view opens the detail route on mobile.
+      const mapNode = dom.container.findAll((node) =>
+        node.attributes.has("data-custom-topo-node")
+      )[0]!
+      await act(async () => {
+        const onClick = findReactProps(mapNode).onClick as (() => void) | undefined
+        onClick?.()
+      })
+      expect(router.current.getSnapshot().route).toBe("plugin-detail")
+      expect(router.current.getSnapshot().params.id).toBe("community.desktop-only")
+
+      // Render the detail page and verify repository Issues link + plugins.detail.footer slot.
+      const detailEntry = host.ui!.findPage("orahako.plugin-manager", "detail")!
+      await dom.render(
+        <DialogScopeProvider container={dom.container as never} scopedModal>
+          <ContributionOutlet entry={detailEntry} slots={host.slots} i18n={host.i18n} />
+        </DialogScopeProvider>
+      )
+
+      await vi.waitFor(() => {
+        expect(
+          dom.container.findAll((node) => node.attributes.has("data-custom-detail-footer")).length
+        ).toBe(1)
+      })
+      const footerNode = dom.container.findAll((node) =>
+        node.attributes.has("data-custom-detail-footer")
+      )[0]!
+      expect(footerNode.attributes.get("data-custom-detail-footer")).toBe("community.desktop-only")
+      expect(footerNode.attributes.get("data-custom-detail-dialog")).toBe("false")
+
+      const issueLink = dom.container.findAll((node) =>
+        node.attributes.has("data-plugin-detail-issues")
+      )[0]!
+      expect(issueLink.attributes.get("href")).toBe(
+        "https://github.com/orahako-community/desktop-canvas/issues"
+      )
+    } finally {
+      vi.unstubAllGlobals()
+      await dom.unmount()
+      host.dispose()
+    }
+  })
+
+  it("loads companion download stats, displays counts in market/detail, and forwards stats to slots", async () => {
+    const marketIndex = {
+      schemaVersion: 1,
+      updatedAt: "2026-12-10T00:00:00Z",
+      plugins: [
+        {
+          id: "community.alpha",
+          name: "Alpha",
+          summary: "Alpha plugin",
+          author: "author-a",
+          trust: "verified",
+          categories: ["campus"],
+          versions: [
+            {
+              version: "1.0.0",
+              apiVersion: 1,
+              platforms: ["web"],
+              zipUrl: "https://example.com/alpha-1.0.0.zip",
+              sha256: "a".repeat(64),
+              size: 1024,
+              publishedAt: "2026-12-10T00:00:00Z",
+            },
+          ],
+        },
+        {
+          id: "community.beta",
+          name: "Beta",
+          summary: "Beta plugin",
+          author: "author-b",
+          trust: "verified",
+          categories: ["campus"],
+          versions: [
+            {
+              version: "1.0.0",
+              apiVersion: 1,
+              platforms: ["web"],
+              zipUrl: "https://example.com/beta-1.0.0.zip",
+              sha256: "b".repeat(64),
+              size: 1024,
+              publishedAt: "2026-12-10T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    }
+    const statsPayload = {
+      schemaVersion: 1,
+      updatedAt: "2026-12-10T00:15:00Z",
+      lastCompletedDay: "2026-12-09",
+      plugins: {
+        "community.alpha": { downloadsTotal: 1500, downloads7d: 20, downloads30d: 300 },
+        "community.beta": { downloadsTotal: 420, downloads7d: 180, downloads30d: 400 },
+      },
+    }
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith("/stats.json")) {
+        return new Response(JSON.stringify(statsPayload), { status: 200 })
+      }
+      return new Response(JSON.stringify(marketIndex), { status: 200 })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const statsObserverPlugin = definePlugin({
+      manifest: {
+        id: "community.stats-observer",
+        name: "Stats Observer",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        providerIndependent: true,
+      },
+      inject: ["slots"] as const,
+      apply(ctx) {
+        ctx.slots.inject("plugins.market.view", () =>
+          ctx.slots.register({ id: "stats-view", slot: "plugins.market.view" }, (owner) => (
+            <div
+              data-slot-stats-alpha={String(owner.stats?.["community.alpha"]?.downloadsTotal ?? 0)}
+            >
+              {owner.children}
+            </div>
+          ))
+        )
+        ctx.slots.inject("plugins.detail.footer", () =>
+          ctx.slots.register({ id: "stats-footer", slot: "plugins.detail.footer" }, (owner) => (
+            <div data-detail-slot-downloads={String(owner.stats?.downloads7d ?? 0)} />
+          ))
+        )
+      },
+    })
+
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-market-stats",
+        composition: {
+          id: "test.pm.market-stats",
+          version: 1,
+          defaults: {},
+          market: { indexUrl: "https://stats-test.example.com/plugins.json" },
+          plugins: [
+            { id: slotRegistryPlugin.manifest.id, protected: true },
+            { id: uiRegistryPlugin.manifest.id, protected: true },
+            { id: routerRuntimePlugin.manifest.id, protected: true },
+            { id: i18nRegistryPlugin.manifest.id, protected: true },
+            { id: storageRuntimePlugin.manifest.id, protected: true },
+            { id: pluginManagerPlugin.manifest.id, protected: true },
+            { id: statsObserverPlugin.manifest.id },
+          ],
+        },
+        plugins: [
+          slotRegistryPlugin,
+          uiRegistryPlugin,
+          routerRuntimePlugin,
+          i18nRegistryPlugin,
+          storageRuntimePlugin,
+          pluginManagerPlugin,
+          statsObserverPlugin,
+        ],
+      },
+      {
+        platformModules: { "@orahako/sdk": SdkNamespace },
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+
+    const dom = mountDom({ mobile: true })
+    try {
+      await host.bootstrap()
+      host.preferences.setMarketEnabled(true)
+      const router = host.runtime.context.get("router")!
+      router.replace({ route: "plugins", params: { tab: "categories" } })
+
+      const pageEntry = host.ui!.findPage("orahako.plugin-manager", "plugins")!
+      await dom.render(
+        <DialogScopeProvider container={dom.container as never} scopedModal>
+          <ContributionOutlet entry={pageEntry} slots={host.slots} i18n={host.i18n} />
+        </DialogScopeProvider>
+      )
+
+      await vi.waitFor(() => {
+        expect(
+          dom.container.findAll(
+            (node) => node.attributes.get("data-plugin-downloads") === "community.alpha"
+          ).length
+        ).toBe(1)
+      })
+      expect(
+        dom.container
+          .findAll((node) => node.attributes.has("data-slot-stats-alpha"))[0]
+          ?.attributes.get("data-slot-stats-alpha")
+      ).toBe("1500")
+
+      // Navigate to detail page and confirm download row & footer slot stats.
+      router.replace({ route: "plugin-detail", params: { id: "community.beta" } })
+      const detailEntry = host.ui!.findPage("orahako.plugin-manager", "detail")!
+      await dom.render(
+        <DialogScopeProvider container={dom.container as never} scopedModal>
+          <ContributionOutlet entry={detailEntry} slots={host.slots} i18n={host.i18n} />
+        </DialogScopeProvider>
+      )
+
+      await vi.waitFor(() => {
+        expect(
+          dom.container.findAll(
+            (node) => node.attributes.get("data-detail-downloads") === "community.beta"
+          ).length
+        ).toBe(1)
+      })
+      expect(
+        dom.container
+          .findAll((node) => node.attributes.has("data-detail-slot-downloads"))[0]
+          ?.attributes.get("data-detail-slot-downloads")
+      ).toBe("180")
+    } finally {
+      vi.unstubAllGlobals()
+      await dom.unmount()
+      host.dispose()
+    }
+  })
 })

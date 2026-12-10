@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_playback_channel_name">Media Playback</string>
+    <string name="media_playback_channel_desc">Background audio playback controls and lock screen notification</string>
+    <string name="media_action_previous">Previous</string>
+    <string name="media_action_play">Play</string>
+    <string name="media_action_pause">Pause</string>
+    <string name="media_action_next">Next</string>
+    <string name="media_unknown_title">Now Playing</string>
+</resources>

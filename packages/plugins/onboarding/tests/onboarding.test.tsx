@@ -1,6 +1,22 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
+vi.hoisted(() => {
+  const g = globalThis as Record<string, unknown>
+  if (!g.window) {
+    g.window = {}
+  }
+  if (!g.document) {
+    const stubHead = { appendChild() {} }
+    g.document = {
+      head: stubHead,
+      getElementsByTagName: () => [stubHead],
+      createElement: () => ({ appendChild() {}, setAttribute() {}, style: {} }),
+      createTextNode: () => ({}),
+    }
+  }
+})
 import {
   providerRegistryRuntimePlugin,
   providerRuntimePlugin,
@@ -28,6 +44,7 @@ import {
   type PluginManifest,
   type PluginPackageRuntime,
 } from "@orahako/sdk"
+import { DialogScopeProvider } from "@orahako/ui-primitives"
 import { ONBOARDING_PLUGIN_ID, onboardingPlugin, type OnboardingSchoolChoice } from "../src"
 
 class MiniDomNode {
@@ -109,8 +126,42 @@ class MiniDomNode {
     this.listeners.get(type)?.delete(fn)
   }
 
+  focus(): void {}
+
+  dispatchEvent(): boolean {
+    return true
+  }
+
+  remove(): void {
+    this.parentNode?.removeChild(this)
+  }
+
+  contains(target: unknown): boolean {
+    if (target === this) return true
+    return this.childNodes.some((child) => child.contains(target))
+  }
+
+  insertAdjacentElement(position: string, element: MiniDomNode): MiniDomNode {
+    if (position === "afterbegin") {
+      return this.insertBefore(element, this.childNodes[0] ?? null)
+    }
+    return this.appendChild(element)
+  }
+
+  querySelector(): null {
+    return null
+  }
+
+  querySelectorAll(): MiniDomNode[] {
+    return []
+  }
+
   closest(): MiniDomNode | null {
     return null
+  }
+
+  getBoundingClientRect() {
+    return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }
   }
 
   set textContent(value: string) {
@@ -130,11 +181,33 @@ function mountMiniDom() {
   const prevWindow = globalThis.window
   const prevDocument = globalThis.document
   const prevHtmlFormElement = (globalThis as Record<string, unknown>).HTMLFormElement
+  const prevDocumentFragment = (globalThis as Record<string, unknown>).DocumentFragment
+  const prevHtmlElement = (globalThis as Record<string, unknown>).HTMLElement
+  const prevElement = (globalThis as Record<string, unknown>).Element
+  const prevGetComputedStyle = (globalThis as Record<string, unknown>).getComputedStyle
+  const prevRaf = (globalThis as Record<string, unknown>).requestAnimationFrame
+  const prevCancelRaf = (globalThis as Record<string, unknown>).cancelAnimationFrame
+  const prevNodeFilter = (globalThis as Record<string, unknown>).NodeFilter
   const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT
 
+  const getComputedStyleStub = () => ({ animationName: "none" })
+  const rafStub = (cb: () => void) => {
+    cb()
+    return 1
+  }
+  const cancelRafStub = () => {}
   const fakeWin = {
     event: undefined,
     HTMLIFrameElement: class {},
+    HTMLFormElement: class {},
+    HTMLElement: MiniDomNode,
+    getComputedStyle: getComputedStyleStub,
+    requestAnimationFrame: rafStub,
+    cancelAnimationFrame: cancelRafStub,
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    addEventListener: () => {},
+    removeEventListener: () => {},
     location: { reload: vi.fn() },
   }
   const doc = new MiniDomNode(9, "#document")
@@ -160,10 +233,36 @@ function mountMiniDom() {
       node.ownerDocument = docWithFactories
       return node
     },
+    createDocumentFragment() {
+      return new MockDocumentFragment()
+    },
+    createTreeWalker() {
+      return { nextNode: () => null }
+    },
+    body: new MiniDomNode(1, "BODY"),
   })
+  docWithFactories.body.ownerDocument = docWithFactories
+
+  class MockDocumentFragment extends MiniDomNode {
+    constructor() {
+      super(11, "#document-fragment")
+      this.ownerDocument = docWithFactories
+    }
+  }
 
   ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
   ;(globalThis as Record<string, unknown>).HTMLFormElement = class {}
+  ;(globalThis as Record<string, unknown>).DocumentFragment = MockDocumentFragment
+  ;(globalThis as Record<string, unknown>).HTMLElement = MiniDomNode
+  ;(globalThis as Record<string, unknown>).Element = MiniDomNode
+  ;(globalThis as Record<string, unknown>).getComputedStyle = getComputedStyleStub
+  ;(globalThis as Record<string, unknown>).requestAnimationFrame = rafStub
+  ;(globalThis as Record<string, unknown>).cancelAnimationFrame = cancelRafStub
+  ;(globalThis as Record<string, unknown>).NodeFilter = {
+    SHOW_ELEMENT: 1,
+    FILTER_ACCEPT: 1,
+    FILTER_SKIP: 3,
+  }
   ;(globalThis as Record<string, unknown>).window = fakeWin
   ;(globalThis as Record<string, unknown>).document = docWithFactories
 
@@ -183,6 +282,13 @@ function mountMiniDom() {
       })
       ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct
       ;(globalThis as Record<string, unknown>).HTMLFormElement = prevHtmlFormElement
+      ;(globalThis as Record<string, unknown>).DocumentFragment = prevDocumentFragment
+      ;(globalThis as Record<string, unknown>).HTMLElement = prevHtmlElement
+      ;(globalThis as Record<string, unknown>).Element = prevElement
+      ;(globalThis as Record<string, unknown>).getComputedStyle = prevGetComputedStyle
+      ;(globalThis as Record<string, unknown>).requestAnimationFrame = prevRaf
+      ;(globalThis as Record<string, unknown>).cancelAnimationFrame = prevCancelRaf
+      ;(globalThis as Record<string, unknown>).NodeFilter = prevNodeFilter
       ;(globalThis as Record<string, unknown>).window = prevWindow
       ;(globalThis as Record<string, unknown>).document = prevDocument
     },
@@ -319,6 +425,7 @@ function createOnboardingEnv(options: {
   persisted?: Readonly<Record<string, string>>
   analyticsEndpoint?: string
   enableMarketPreference?: boolean
+  installPackage?: (input: Uint8Array | ArrayBuffer | Blob) => Promise<PluginManifest>
 }) {
   const dom = mountMiniDom()
   const localBackend = createMemoryStorage(options.persisted)
@@ -376,6 +483,7 @@ function createOnboardingEnv(options: {
     applyPluginBundle,
     assetUrl: () => undefined,
     nativeCapabilities: () => [],
+    ...(options.installPackage ? { installPackage: options.installPackage } : {}),
     ...(options.enableMarketPreference
       ? {
           getMarketEnabled: () => marketEnabledState,
@@ -880,9 +988,112 @@ describe("@orahako/plugin-onboarding", () => {
       expect(env.storeInstance.source.getSnapshot()).toEqual({
         completed: true,
         selectedSchoolId: "ysu",
+        skipSideloadWarning: false,
       })
     } finally {
       disposeDebugPanels()
     }
+  })
+
+  it("shows a pre-picker warning dialog with don't-show-again and imports a local school provider ZIP", async () => {
+    const installPackage = vi.fn(async (): Promise<PluginManifest> => {
+      env.runtime.context.get("providers")?.registerProvider("local-u", () =>
+        defineSchoolProvider({
+          id: "local-u",
+          name: "本地大学",
+          timeZone: "Asia/Shanghai",
+          slices: {},
+          async initialize() {},
+          async reset() {},
+          async logout() {},
+          async dispose() {},
+          async relogin() {
+            return false
+          },
+        })
+      )
+      return {
+        id: "local-u.provider",
+        name: "本地大学",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "provider",
+        entry: "index.js",
+      }
+    })
+
+    const env = createOnboardingEnv({ installPackage })
+    activeUnmount = env.cleanup
+
+    await vi.waitFor(() => expect(env.storeInstance.hydrated.getSnapshot()).toBe(true))
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+    )
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(
+      <DialogScopeProvider container={env.dom.container as never} scopedModal>
+        <ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />
+      </DialogScopeProvider>
+    )
+
+    await clickButton(env.dom.container, "开始设置")
+    await clickButton(env.dom.container, "同意并继续")
+    expect(env.dom.container.textContent).toContain("选择你的学校")
+    expect(env.dom.container.textContent).toContain("导入自定义插件")
+
+    const fileInput = findAll(env.dom.container, (node) =>
+      node.attributes.has("data-onboarding-import-input")
+    )[0]!
+    const clickSpy = vi.fn()
+    ;(fileInput as unknown as { click: () => void }).click = clickSpy
+
+    // First click opens the risk warning dialog instead of opening the file picker immediately.
+    await clickButton(env.dom.container, "导入自定义插件")
+    expect(clickSpy).not.toHaveBeenCalled()
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-sideload-dialog"))
+    ).toHaveLength(1)
+
+    // Check "不再提醒" and confirm -> persists preference and opens the file picker.
+    const dontShowCheckbox = findAll(env.dom.container, (node) =>
+      node.attributes.has("data-onboarding-sideload-dont-show")
+    )[0]!
+    await act(async () => {
+      const onClick = getReactProps(dontShowCheckbox).onClick as
+        ((e: { stopPropagation(): void; isPropagationStopped(): boolean }) => void) | undefined
+      onClick?.({ stopPropagation() {}, isPropagationStopped: () => false })
+    })
+    await clickButton(env.dom.container, "选择插件包")
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-sideload-dialog"))
+    ).toHaveLength(0)
+
+    // Selecting a ZIP imports and auto-selects the new local school provider.
+    const fakeZip = new Blob([new Uint8Array([1, 2, 3])], { type: "application/zip" })
+    await act(async () => {
+      const onChange = getReactProps(fileInput).onChange as
+        ((e: { target: { files: Blob[]; value: string } }) => void) | undefined
+      onChange?.({ target: { files: [fakeZip], value: "local-u.zip" } })
+    })
+
+    await vi.waitFor(() => expect(installPackage).toHaveBeenCalledTimes(1))
+    expect(env.dom.container.textContent).toContain("本地大学")
+    expect(env.dom.container.textContent).toContain("本地导入")
+    expect(env.dom.container.textContent).toContain("已导入“本地大学”")
+
+    // Clicking import again skips the warning dialog since "不再提醒" was saved.
+    await clickButton(env.dom.container, "导入自定义插件")
+    expect(clickSpy).toHaveBeenCalledTimes(2)
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-sideload-dialog"))
+    ).toHaveLength(0)
+
+    // Confirming activates the locally imported school without calling online market bundle install.
+    await clickButton(env.dom.container, "确认并继续")
+    expect(env.applyPluginBundle).not.toHaveBeenCalled()
+    expect(env.runtime.context.get("provider")?.getSnapshot().schoolId).toBe("local-u")
+    expect(env.dom.container.textContent).toContain("系统权限")
   })
 })

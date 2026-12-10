@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Compass,
   Cpu,
+  Download,
   Flame,
   FlaskConical,
   GraduationCap,
@@ -34,11 +35,15 @@ import semver from "semver"
 import {
   selectCompatibleRelease,
   type MarketplaceBundle,
+  type MarketplaceCategory,
   type MarketplacePlugin,
+  type MarketplacePluginStats,
   type PluginFormFactor,
   type PluginKind,
   type PluginLocale,
   type PluginMarketResult,
+  type PluginMarketToolbarSlotOwner,
+  type PluginMarketViewSlotOwner,
   type PluginPlatform,
   type TranslationKeyOf,
 } from "@orahako/sdk"
@@ -87,6 +92,7 @@ import {
 import type { PluginsDictionary } from "./dictionary"
 import {
   collectBundlePluginIds,
+  formatDownloadCount,
   formatPublishedRelative,
   matchesMarketSearch,
   pluginAppearanceRoles,
@@ -148,6 +154,7 @@ export interface MarketSectionProps {
   readonly t: TranslateFn
   readonly locale: PluginLocale
   readonly market: PluginMarketResult | undefined
+  readonly marketStats?: Readonly<Record<string, MarketplacePluginStats>>
   readonly marketOffline: boolean
   readonly marketError: string | undefined
   readonly compatiblePlugins: readonly MarketplacePlugin[]
@@ -172,6 +179,11 @@ export interface MarketSectionProps {
     status: string,
     pluginName: string,
     formFactors?: readonly PluginFormFactor[]
+  ) => ReactNode
+  readonly renderToolbarSlot?: (owner: PluginMarketToolbarSlotOwner) => ReactNode
+  readonly renderMarketViewSlot?: (
+    owner: PluginMarketViewSlotOwner,
+    children: ReactNode
   ) => ReactNode
 }
 
@@ -233,6 +245,7 @@ export function MarketSection(props: MarketSectionProps) {
     t,
     locale,
     market,
+    marketStats,
     marketOffline,
     marketError,
     compatiblePlugins,
@@ -253,6 +266,8 @@ export function MarketSection(props: MarketSectionProps) {
     onSwitchToInstalled,
     onOpenCategories,
     renderAppearanceAction,
+    renderToolbarSlot,
+    renderMarketViewSlot,
   } = props
 
   const isMobile = useIsMobile()
@@ -262,6 +277,7 @@ export function MarketSection(props: MarketSectionProps) {
   const [localSearchOpen, setLocalSearchOpen] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState<PluginCategory | "all">(initialCategory)
   const [hideInstalled, setHideInstalled] = useState(false)
+  const [onlyCurrentFormFactor, setOnlyCurrentFormFactor] = useState(false)
   const [sortMode, setSortMode] = useState<MarketSortMode>("recommended")
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set())
   const [bundlesExpanded, setBundlesExpanded] = useState(false)
@@ -306,6 +322,20 @@ export function MarketSection(props: MarketSectionProps) {
     () => new Map(installedRows.map((row) => [row.id, row])),
     [installedRows]
   )
+  const installedIds = useMemo<ReadonlySet<string>>(
+    () => new Set(installedRows.map((row) => row.id)),
+    [installedRows]
+  )
+
+  const hasOtherFormFactorPlugins = useMemo(
+    () =>
+      compatiblePlugins.some((plugin) => {
+        const release = selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)
+        const exclusive = exclusiveFormFactor(release?.formFactors)
+        return exclusive !== undefined && exclusive !== currentFormFactor
+      }),
+    [appVersion, compatiblePlugins, currentFormFactor, nativeCapabilities, platform]
+  )
 
   const marketById = useMemo(
     () => new Map((market?.index.plugins ?? []).map((plugin) => [plugin.id, plugin])),
@@ -344,15 +374,24 @@ export function MarketSection(props: MarketSectionProps) {
     activeChip?.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "center" })
   }, [categoryValues, effectiveCategory, mode])
 
+  const effectiveOnlyCurrentFormFactor = onlyCurrentFormFactor && hasOtherFormFactorPlugins
+
   const normalizedQuery = searchQuery.trim().toLowerCase()
   const isFiltering =
     mode === "categories"
-      ? normalizedQuery.length > 0 || effectiveCategory !== "all" || hideInstalled
+      ? normalizedQuery.length > 0 ||
+        effectiveCategory !== "all" ||
+        hideInstalled ||
+        effectiveOnlyCurrentFormFactor
       : normalizedQuery.length > 0
+
+  const hasStats = Boolean(marketStats && Object.keys(marketStats).length > 0)
+  const effectiveSortMode: MarketSortMode =
+    !hasStats && (sortMode === "popular" || sortMode === "trending") ? "recommended" : sortMode
 
   const sortOptions = useMemo(
     () => ({
-      sortMode: mode === "categories" ? sortMode : ("recommended" as const),
+      sortMode: mode === "categories" ? effectiveSortMode : ("recommended" as const),
       locale,
       appVersion,
       platform,
@@ -361,18 +400,20 @@ export function MarketSection(props: MarketSectionProps) {
       installedById,
       bundlePluginIds,
       pinnedInstalledIds,
+      statsById: marketStats,
     }),
     [
       appVersion,
       bundlePluginIds,
       currentFormFactor,
+      effectiveSortMode,
       installedById,
       locale,
+      marketStats,
       mode,
       nativeCapabilities,
       pinnedInstalledIds,
       platform,
-      sortMode,
     ]
   )
 
@@ -390,10 +431,16 @@ export function MarketSection(props: MarketSectionProps) {
   const sortSelectItems = useMemo(
     () => [
       { value: "recommended", label: t("marketSortRecommended") },
+      ...(hasStats
+        ? [
+            { value: "popular", label: t("marketSortPopular") },
+            { value: "trending", label: t("marketSortTrending") },
+          ]
+        : []),
       { value: "updated", label: t("marketSortUpdated") },
       { value: "name", label: t("marketSortName") },
     ],
-    [t]
+    [hasStats, t]
   )
 
   const filteredPlugins = useMemo(() => {
@@ -413,6 +460,13 @@ export function MarketSection(props: MarketSectionProps) {
       ) {
         return false
       }
+      if (mode === "categories" && effectiveOnlyCurrentFormFactor) {
+        const release = selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)
+        const exclusive = exclusiveFormFactor(release?.formFactors)
+        if (exclusive !== undefined && exclusive !== currentFormFactor) {
+          return false
+        }
+      }
       if (normalizedQuery) {
         const installedKind = installedById.get(plugin.id)?.kind
         if (!matchesMarketSearch(plugin, normalizedQuery, locale, categories, installedKind)) {
@@ -423,15 +477,20 @@ export function MarketSection(props: MarketSectionProps) {
     })
     return sortMarketPlugins(matched, sortOptions)
   }, [
+    appVersion,
     categories,
     compatiblePlugins,
+    currentFormFactor,
     effectiveCategory,
+    effectiveOnlyCurrentFormFactor,
     hideInstalled,
     installedById,
     locale,
     mode,
+    nativeCapabilities,
     normalizedQuery,
     pinnedInstalledIds,
+    platform,
     sortOptions,
   ])
 
@@ -471,8 +530,54 @@ export function MarketSection(props: MarketSectionProps) {
     setSearchQuery("")
     setSelectedCategory("all")
     setHideInstalled(false)
+    setOnlyCurrentFormFactor(false)
     onResetPinnedInstalled?.()
   }
+
+  const slotCategories = useMemo<readonly MarketplaceCategory[]>(
+    () =>
+      categories.map((cat) => ({
+        id: cat.id,
+        labels: cat.labels,
+        ...(cat.icon ? { icon: cat.icon } : {}),
+      })),
+    [categories]
+  )
+
+  const marketToolbarOwner = useMemo<PluginMarketToolbarSlotOwner>(
+    () => ({
+      mode,
+      selectedCategory: effectiveCategory,
+      searchQuery,
+      hideInstalled,
+      plugins: compatiblePlugins,
+      filteredPlugins,
+      bundles: recommendedBundles,
+      categories: slotCategories,
+      ...(marketStats ? { stats: marketStats } : {}),
+    }),
+    [
+      compatiblePlugins,
+      effectiveCategory,
+      filteredPlugins,
+      hideInstalled,
+      marketStats,
+      mode,
+      recommendedBundles,
+      searchQuery,
+      slotCategories,
+    ]
+  )
+
+  const marketViewOwner = useMemo<PluginMarketViewSlotOwner>(
+    () => ({
+      ...marketToolbarOwner,
+      installedIds,
+      openPluginDetail: (id: string) => onOpenPluginDetail?.(id),
+      selectCategory: (category: string) => setSelectedCategory(category as PluginCategory | "all"),
+    }),
+    [installedIds, marketToolbarOwner, onOpenPluginDetail]
+  )
 
   const toggleGroupExpanded = (groupId: string) => {
     setExpandedGroups((prev) => {
@@ -626,6 +731,18 @@ export function MarketSection(props: MarketSectionProps) {
                   <>
                     <span>·</span>
                     <span className="font-sans">{freshDateLabel}</span>
+                  </>
+                )}
+                {(marketStats?.[plugin.id]?.downloadsTotal ?? 0) > 0 && (
+                  <>
+                    <span>·</span>
+                    <span
+                      data-plugin-downloads={plugin.id}
+                      className="inline-flex items-center gap-0.5 font-sans"
+                    >
+                      <Download className="size-3 shrink-0" />
+                      {formatDownloadCount(marketStats![plugin.id]!.downloadsTotal, locale)}
+                    </span>
                   </>
                 )}
               </div>
@@ -991,27 +1108,52 @@ export function MarketSection(props: MarketSectionProps) {
                   />
                 </div>
               )}
-              <div data-market-toolbar="" className="flex items-center justify-between gap-2.5">
-                <button
-                  type="button"
-                  data-market-hide-installed=""
-                  aria-pressed={hideInstalled}
-                  onClick={() => {
-                    onResetPinnedInstalled?.()
-                    setHideInstalled((prev) => !prev)
-                  }}
-                  className={cn(
-                    "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition-colors",
-                    hideInstalled
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-foreground active:bg-muted/60"
+              <div
+                data-market-toolbar=""
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-market-hide-installed=""
+                    aria-pressed={hideInstalled}
+                    onClick={() => {
+                      onResetPinnedInstalled?.()
+                      setHideInstalled((prev) => !prev)
+                    }}
+                    className={cn(
+                      "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition-colors",
+                      hideInstalled
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-foreground active:bg-muted/60"
+                    )}
+                  >
+                    {t("marketHideInstalled")}
+                  </button>
+                  {hasOtherFormFactorPlugins && (
+                    <button
+                      type="button"
+                      data-market-current-device=""
+                      aria-pressed={effectiveOnlyCurrentFormFactor}
+                      onClick={() => {
+                        onResetPinnedInstalled?.()
+                        setOnlyCurrentFormFactor((prev) => !prev)
+                      }}
+                      className={cn(
+                        "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition-colors",
+                        effectiveOnlyCurrentFormFactor
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-foreground active:bg-muted/60"
+                      )}
+                    >
+                      {t("marketCurrentDeviceOnly")}
+                    </button>
                   )}
-                >
-                  {t("marketHideInstalled")}
-                </button>
+                  {renderToolbarSlot?.(marketToolbarOwner)}
+                </div>
                 <div className="min-w-0 shrink-0">
                   <ResponsiveSelect
-                    value={sortMode}
+                    value={effectiveSortMode}
                     onValueChange={(next) => setSortMode(next as MarketSortMode)}
                     items={sortSelectItems}
                     title={t("marketSortLabel")}
@@ -1138,7 +1280,11 @@ export function MarketSection(props: MarketSectionProps) {
           disabled={allCategoryGroups.length <= 1}
           className="min-h-[calc(100dvh-16rem)] md:min-h-0"
         >
-          <div className="flex flex-col gap-5">{categoryResultsContent}</div>
+          <div className="flex flex-col gap-5">
+            {renderMarketViewSlot
+              ? renderMarketViewSlot(marketViewOwner, categoryResultsContent)
+              : categoryResultsContent}
+          </div>
         </SwipeableTabsPanels>
       ) : (
         categoryResultsContent

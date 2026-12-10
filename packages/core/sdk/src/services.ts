@@ -1,4 +1,5 @@
 import type { PluginAppearanceService } from "./appearance"
+import type { PluginMediaPlaybackService } from "./media-playback"
 import type { PluginMotionService } from "./motion"
 import type { HttpRequest, HttpResponse, PluginHttpService } from "./http"
 import type { PluginI18nService } from "./i18n"
@@ -153,6 +154,7 @@ export interface OrahakoServiceMap {
   http: PluginHttpService
   native: PluginNativeService
   haptics: PluginHapticsService
+  mediaPlayback: PluginMediaPlaybackService
   motion: PluginMotionService
   widgets: PluginWidgetService
   assets: PluginAssetService

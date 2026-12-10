@@ -34,13 +34,19 @@ class ClassRemindersCapability(
 
         private const val METHOD_SCHEDULE = "schedule"
         private const val METHOD_CANCEL = "cancel"
+        private const val METHOD_CHECK_LIVE_UPDATE_SUPPORT = "checkLiveUpdateSupport"
         private const val METHOD_DEBUG = "debug"
     }
 
     override val id: String = ID
     override val version: Int = VERSION
 
-    override val methods: Set<String> = setOf(METHOD_SCHEDULE, METHOD_CANCEL, METHOD_DEBUG)
+    override val methods: Set<String> = setOf(
+        METHOD_SCHEDULE,
+        METHOD_CANCEL,
+        METHOD_CHECK_LIVE_UPDATE_SUPPORT,
+        METHOD_DEBUG,
+    )
 
     override fun initialize() {
         ClassReminderNotifications.ensureChannels(host.context)
@@ -72,6 +78,12 @@ class ClassRemindersCapability(
             when (method) {
                 METHOD_SCHEDULE -> schedule(payload, result)
                 METHOD_CANCEL -> cancel(payload, result)
+                METHOD_CHECK_LIVE_UPDATE_SUPPORT -> result.resolve(
+                    mapOf(
+                        "supported" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA),
+                        "sdkInt" to Build.VERSION.SDK_INT,
+                    )
+                )
                 METHOD_DEBUG -> debug(payload, result)
             }
         }

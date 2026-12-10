@@ -26,6 +26,8 @@ const httpUrls = []
 const analyticsPayloads = []
 const marketIndex = JSON.parse(fs.readFileSync(path.join(root, "harmony/artifacts/market.json"), "utf8"))
 marketIndex.categories = [{ id: "tool", labels: { zh: "测试工具", en: "Test tools" }, icon: "Wrench" }]
+marketIndex.plugins[0].repository = "example/harmony-smoke"
+marketIndex.plugins.push({ ...marketIndex.plugins[0], id: "org.example.android-only", name: "Android-only fixture", versions: marketIndex.plugins[0].versions.map(release => ({ ...release, platforms: ["android"] })) })
 const nativeCapabilitiesInvoked = []
 const secure = new Map()
 const capabilities = [
@@ -81,6 +83,8 @@ await context.exposeBinding("nativeMock", async ({ page }, message) => {
   if (service === "http") {
     httpUrls.push(payload.url)
     if (payload.url.includes("/ciallo/app")) analyticsPayloads.push(JSON.parse(Buffer.from(payload.bodyBase64, "base64").toString("utf8")))
+    if (payload.url.endsWith("/stats.json") || payload.url.endsWith("/plugins/stats")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, updatedAt: "2026-12-10T10:00:00Z", plugins: { "org.example.harmony-hello": { downloadsTotal: 123, downloads7d: 12, downloads30d: 45 } } })).toString("base64") }
+    if (payload.url.includes("example/harmony-smoke") && payload.url.endsWith("README.md")) return { status: 200, url: payload.url, headers: { "content-type": "text/plain" }, bodyBase64: Buffer.from("# Harmony README fixture\n\nLoaded through the native bridge.").toString("base64") }
     if (payload.url === "https://market.example.test/plugins.json" || payload.url === "https://orahako.welain.com/api/plugins") return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify(marketIndex)).toString("base64") }
     if (payload.url.startsWith("https://raw.githubusercontent.com/houzijun3/orahako-hmos/harmony-updates/latest.json")) return { status: 200, url: payload.url, headers: { "content-type": "application/json" }, bodyBase64: Buffer.from(JSON.stringify({ schemaVersion: 1, bundleName: "me.uwen.orahako", versionName: updateVersion, versionCode: nativeApp.versionCode + 1, sourceCommit: "a".repeat(40), artifact: { name: updateArtifactName, size: 100, sha256: "b".repeat(64), unsigned: true }, tag: updateTag, body: "Harmony update test", downloadUrl: "https://github.com/houzijun3/orahako-hmos/releases/download/" + updateTag + "/" + updateArtifactName })).toString("base64") }
     return {
@@ -279,7 +283,14 @@ try {
         }, ({ start }) => createElement("button", { onClick: start }, "Start network probe"));
       } });`
   await page.goto("https://orahako.local/?route=plugins&tab=installed")
-  await page.locator('input[type="file"]').setInputFiles({ name: "network-panel-probe.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({ "manifest.json": strToU8(JSON.stringify(probeManifest)), "index.js": strToU8(probeCode) })) })
+  await page.locator("[data-plugin-sideload-trigger]").click()
+  await page.locator("[data-plugin-sideload-dialog]").waitFor()
+  await page.locator("[data-plugin-sideload-dialog]").getByRole("button", { name: "取消", exact: true }).click()
+  await page.locator("[data-plugin-sideload-dialog]").waitFor({ state: "hidden" })
+  await page.locator("[data-plugin-sideload-trigger]").click()
+  const picker = page.waitForEvent("filechooser")
+  await page.locator("[data-plugin-sideload-confirm]").click()
+  await (await picker).setFiles({ name: "network-panel-probe.zip", mimeType: "application/zip", buffer: Buffer.from(zipSync({ "manifest.json": strToU8(JSON.stringify(probeManifest)), "index.js": strToU8(probeCode) })) })
   await page.getByText("Network panel probe", { exact: true }).first().waitFor()
   await waitForBoot()
   for (const [label, selector] of [["调试", "[data-network-debug-panel]"], ["详细", "[data-network-detailed-bar]"]]) {
@@ -358,11 +369,23 @@ try {
   await page.getByText("Harmony 插件验证", { exact: true }).first().waitFor()
   await page.getByRole("combobox", { name: "排序方式" }).click()
   await page.getByRole("option", { name: "名称", exact: true }).click()
+  await page.getByText("Harmony 插件验证", { exact: true }).first().click()
+  await page.locator("[data-detail-readme]").getByRole("heading", { name: "Harmony README fixture" }).waitFor()
+  await page.locator('[data-detail-downloads="org.example.harmony-hello"]').waitFor()
+  assert(httpUrls.some(url => url.endsWith("/stats.json")), "Market stats use the Harmony native transport")
+  assert(httpUrls.some(url => url.includes("example/harmony-smoke") && url.endsWith("README.md")), "README uses the Harmony native transport")
+  assert.equal(await page.getByText("Android-only fixture", { exact: true }).count(), 0)
+  assert(!nativeCapabilitiesInvoked.includes("native.media-playback"), "Harmony must not invoke unsupported native media playback")
+  await page.screenshot({ path: path.join(root, "harmony/test-results/plugin-readme.png") })
   assert.deepEqual(errors, [])
   assert(!nativeCapabilitiesInvoked.includes("native.ota"), "Harmony must never invoke Android OTA")
   const report = {
     runtime: "Chromium with mocked native bridge; not a device test",
     harmonyVersionTelemetry: "pass (mock transport; packaged versions)",
+    pluginReadmeAndStatsViaNativeHttp: "pass",
+    sideloadWarningBeforePickerAndCancellation: "pass",
+    androidOnlyMarketPluginExcluded: "pass",
+    unsupportedMediaPlaybackNotInvoked: "pass",
     marketplaceTabsSearchSort: "pass (360/1366 px; light/dark)",
     manualHapDownloadAndExport: "pass (mocked native transport)",
     offlineLicenseCatalogSearchAndModal: "pass",

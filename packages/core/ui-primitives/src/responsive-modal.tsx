@@ -177,7 +177,7 @@ export function ResponsiveModalFooter({
     return (
       <DrawerFooter
         className={cn(
-          "flex-row gap-2.5 pt-3 [&>button]:h-10 [&>button]:flex-1 [&>button]:rounded-xl",
+          "flex-row gap-2.5 pt-3 [&>button]:h-10 [&>button]:min-h-10 [&>button]:flex-1 [&>button]:rounded-xl",
           drawerClassName
         )}
         {...props}

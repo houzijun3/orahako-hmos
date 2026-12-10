@@ -68,6 +68,7 @@ describe("default composition", () => {
       "native.webview@1",
       "native.haptics@1",
       "native.motion@1",
+      "native.media-playback@1",
       "native.secure-storage@1",
       "notifications.core@1",
       "background.tasks@1",
@@ -152,9 +153,11 @@ describe("default composition", () => {
       expect(host.runtime.get("orahako.meter")).toBeUndefined()
       expect(host.runtime.get("orahako.runtime.appearance")?.status).toBe("active")
       expect(host.runtime.get("orahako.runtime.motion")?.status).toBe("active")
+      expect(host.runtime.get("orahako.runtime.media-playback")?.status).toBe("active")
       expect(host.runtime.get("orahako.runtime.native-lifecycle")?.status).toBe("active")
       expect(host.runtime.context.get("appearance")).toBeDefined()
       expect(host.runtime.context.get("motion")).toBeDefined()
+      expect(host.runtime.context.get("mediaPlayback")).toBeDefined()
       expect(host.runtime.context.get("schedule")).toBeDefined()
       expect(host.runtime.get("orahako.activation")).toBeUndefined()
       expect(() => host.disable("ysu.provider")).toThrow("protected by the active composition")

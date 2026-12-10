@@ -64,6 +64,7 @@ class BundledNativeCompositionTest {
             1,
             mapOf("defaultIntervalMs" to 20, "minIntervalMs" to 16, "maxIntervalMs" to 1000),
         ),
+        NativeCompanionConfig.Entry("native.media-playback", 1, emptyMap()),
     )
 
     @Test
@@ -88,10 +89,10 @@ class BundledNativeCompositionTest {
         val registry = NativeCapabilityRegistry(capabilities)
 
         assertEquals(
-            listOf("native.files", "native.webview", "native.haptics", "native.motion"),
+            listOf("native.files", "native.webview", "native.haptics", "native.motion", "native.media-playback"),
             registry.describe().map { it.id },
         )
-        assertEquals(listOf(1, 1, 1, 1), registry.describe().map { it.version })
+        assertEquals(listOf(1, 1, 1, 1, 1), registry.describe().map { it.version })
         assertEquals(
             listOf("clearDirectory", "downloadApk", "exportTextFile", "installApk", "saveImageToGallery"),
             registry.describe()[0].methods,
@@ -104,6 +105,21 @@ class BundledNativeCompositionTest {
         assertEquals(listOf("getCapabilities", "perform"), registry.describe()[2].methods)
         assertEquals(listOf("getCapabilities", "start", "stop"), registry.describe()[3].methods)
         assertEquals(20, registry.describe()[3].config["defaultIntervalMs"])
+        assertEquals(
+            listOf(
+                "getState",
+                "pause",
+                "play",
+                "seekTo",
+                "setLoop",
+                "setMetadata",
+                "setPlaybackRate",
+                "setTrack",
+                "setVolume",
+                "stop",
+            ),
+            registry.describe()[4].methods,
+        )
     }
 
     @Test
@@ -174,7 +190,7 @@ class BundledNativeCompositionTest {
             byId.getValue("background.tasks").methods,
         )
         assertEquals(
-            listOf("cancel", "debug", "schedule"),
+            listOf("cancel", "checkLiveUpdateSupport", "debug", "schedule"),
             byId.getValue("reminders.classes").methods,
         )
         assertEquals(

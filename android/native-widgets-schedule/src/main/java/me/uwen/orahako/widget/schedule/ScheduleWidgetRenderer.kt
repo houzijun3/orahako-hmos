@@ -417,7 +417,12 @@ class ScheduleWidgetRenderer(private val showTomorrow: Boolean) : NativeWidgetRe
         views.setViewVisibility(containerId, android.view.View.VISIBLE)
         views.setTextViewText(nameId, course.name)
         views.setTextViewText(detailId, buildCourseDetailText(context, course))
-        views.setInt(colorBarId, "setBackgroundColor", ScheduleWidgetPalette.getCourseColor(course.name))
+        val barColor = if (course.category == "exam") {
+            0xFFF59E0B.toInt()
+        } else {
+            ScheduleWidgetPalette.getCourseColor(course.name)
+        }
+        views.setInt(colorBarId, "setBackgroundColor", barColor)
     }
 
     /**

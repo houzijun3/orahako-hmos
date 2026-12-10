@@ -16,7 +16,12 @@ export interface WidgetScheduleCourse {
   start_time?: string
   end_time?: string
   date?: string
-  category?: "course" | "personal" | "custom"
+  category?: "course" | "exam" | "personal" | "custom"
+}
+
+export interface ScheduleWidgetSnapshotOptions {
+  readonly examTitlePrefix?: string
+  readonly formatSeat?: (seatNumber: string) => string
 }
 
 export interface WidgetWeekInfo {
@@ -56,7 +61,7 @@ export interface ExamWidgetSettings {
   syncReminderHours: number
 }
 
-/** Pure snapshot builder mapping provider courses, personal schedule entries, and live academic week into widget JSON. */
+/** Pure snapshot builder mapping provider courses, schedule entries, and live academic week into widget JSON. */
 export function buildScheduleWidgetSnapshot(
   courses: readonly Course[],
   currentWeek: CurrentWeek | null,
@@ -64,7 +69,8 @@ export function buildScheduleWidgetSnapshot(
   calendar?: TermCalendar,
   now = new Date(),
   timeZone: string = DEFAULT_ACADEMIC_TIME_ZONE,
-  extraEntries: readonly ScheduleEntry[] = []
+  extraEntries: readonly ScheduleEntry[] = [],
+  options: ScheduleWidgetSnapshotOptions = {}
 ): ScheduleWidgetSnapshot {
   const periodMap = new Map(periods.map((period) => [period.section, period]))
 
@@ -84,7 +90,6 @@ export function buildScheduleWidgetSnapshot(
   })
 
   for (const entry of extraEntries) {
-    if (entry.category === "exam") continue
     const startSection = entry.sections?.startSection ?? 0
     const endSection = entry.sections?.endSection ?? startSection
     const startTime = entry.time
@@ -99,9 +104,24 @@ export function buildScheduleWidgetSnapshot(
         : undefined
     if (!startTime && startSection <= 0) continue
 
+    const name =
+      entry.category === "exam" &&
+      options.examTitlePrefix &&
+      !entry.title.startsWith(options.examTitlePrefix)
+        ? `${options.examTitlePrefix}${entry.title}`
+        : entry.title
+    const seatNumber =
+      typeof entry.metadata?.seatNumber === "string" ? entry.metadata.seatNumber.trim() : ""
+    const seatText = seatNumber
+      ? options.formatSeat
+        ? options.formatSeat(seatNumber)
+        : seatNumber
+      : ""
+    const classroom = [entry.location, seatText].filter(Boolean).join(" · ")
+
     widgetCourses.push({
-      name: entry.title,
-      ...(entry.location ? { classroom: entry.location } : {}),
+      name,
+      ...(classroom ? { classroom } : {}),
       week_day: entry.weekDay,
       week_list: entry.weekList ? [...entry.weekList] : [],
       start_section: startSection,

@@ -26,6 +26,8 @@ export {
   analyticsPlugin,
   APP_LAUNCH_DEDUPE_KEY,
   buildLaunchAnalyticsPayload,
+  readNativeDeviceTelemetry,
   type AnalyticsPluginConfig,
   type LaunchAnalyticsPayloadInput,
+  type NativeDeviceTelemetry,
 } from "./plugin"

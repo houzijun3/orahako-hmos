@@ -479,6 +479,7 @@ export interface ClassReminderSettingsInject {
   readonly pluginId: string
   readonly isNative: () => boolean
   readonly isLiveUpdateSupported: () => boolean
+  readonly checkLiveUpdateSupported?: () => Promise<boolean>
   readonly toggleClassReminder: (enabled: boolean) => Promise<boolean>
   readonly requestExactAlarmPermission: () => Promise<boolean>
   readonly checkExactAlarmPermission: () => Promise<boolean>
@@ -507,7 +508,7 @@ function formatAlarmTimestamp(timestamp: number): string {
 }
 
 export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = (props) => {
-  const { t, useStore, actions, checkExactAlarmPermission } = props
+  const { t, useStore, actions, checkExactAlarmPermission, checkLiveUpdateSupported } = props
   const { setClassLiveUpdateEnabled } = actions
   const providerSnap = props.useProvider()
   const scheduledAlarms = props.useScheduledAlarms()
@@ -525,6 +526,9 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
   const [liveUpdatePermissionPending, setLiveUpdatePermissionPending] = useState(false)
   const [calendarSyncPending, setCalendarSyncPending] = useState(false)
   const [exactAlarmGranted, setExactAlarmGranted] = useState<boolean | null>(null)
+  const [liveUpdateSupported, setLiveUpdateSupported] = useState(() =>
+    props.isLiveUpdateSupported()
+  )
   const awaitingExactAlarmPermission = useRef(false)
 
   const activeProvider = providerSnap.provider
@@ -533,12 +537,19 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
     Boolean(activeProvider) &&
     supportsPlugin(activeProvider?.supportedPlugins, props.pluginId) &&
     hasSlice(activeProvider, "timetable")
-  const liveUpdateSupported = props.isLiveUpdateSupported()
 
   useEffect(() => {
     if (!visible) return
     let disposed = false
     let listener: { remove(): void | Promise<void> } | undefined
+
+    if (checkLiveUpdateSupported) {
+      void checkLiveUpdateSupported()
+        .then((supported) => {
+          if (!disposed) setLiveUpdateSupported(supported)
+        })
+        .catch(() => {})
+    }
 
     const refreshExactAlarm = (): void => {
       void checkExactAlarmPermission()
@@ -590,7 +601,7 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
       }
       void listener?.remove()
     }
-  }, [checkExactAlarmPermission, setClassLiveUpdateEnabled, visible])
+  }, [checkExactAlarmPermission, checkLiveUpdateSupported, setClassLiveUpdateEnabled, visible])
 
   if (!visible) return null
 
@@ -824,7 +835,12 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
                           {scheduledAlarms.slice(0, 10).map((alarm) => {
                             const startAt =
                               alarm.startAt ?? alarm.alarmTime + alarm.remindMinutes * 60_000
-                            const isEvent = alarm.category === "event"
+                            const categoryKey =
+                              alarm.category === "exam"
+                                ? "settings.classReminderCategoryExam"
+                                : alarm.category === "event"
+                                  ? "settings.classReminderCategoryEvent"
+                                  : "settings.classReminderCategoryCourse"
                             return (
                               <li
                                 key={`${alarm.alarmId}-${alarm.alarmTime}`}
@@ -832,12 +848,15 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
                               >
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                   <div className="flex items-center gap-1.5">
-                                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                                      {t(
-                                        isEvent
-                                          ? "settings.classReminderCategoryEvent"
-                                          : "settings.classReminderCategoryCourse"
+                                    <Badge
+                                      variant="secondary"
+                                      className={cn(
+                                        "h-4 px-1.5 text-[10px]",
+                                        alarm.category === "exam" &&
+                                          "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                                       )}
+                                    >
+                                      {t(categoryKey)}
                                     </Badge>
                                     <span className="truncate font-medium">{alarm.courseName}</span>
                                   </div>

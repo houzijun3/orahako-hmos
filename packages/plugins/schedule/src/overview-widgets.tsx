@@ -43,6 +43,7 @@ import {
   Skeleton,
   useIsMobile,
 } from "@orahako/ui-primitives"
+import { ScheduleEntryDetailDialog } from "./custom-dialogs"
 import type { ScheduleDictionary } from "./dictionary"
 import { CourseActivityModal, CourseSigninModal, type MobileLessonBridge } from "./modals"
 import {
@@ -175,7 +176,160 @@ export interface ScheduleOverviewWidgetInject {
   }
   readonly scheduleHref: string
   readonly openSchedule: () => void
+  readonly routeHref?: (route: string) => string
+  readonly openRoute?: (route: string) => void
   readonly mobileBridge: MobileLessonBridge
+}
+
+interface ActiveOverviewItem {
+  readonly title: string
+  readonly detail: string
+  readonly range: [number, number]
+  readonly ongoing: boolean
+  readonly category: "course" | "exam" | "personal" | "custom"
+  readonly route?: string
+}
+
+function formatScheduleEntryDetail(
+  entry: ScheduleEntry,
+  t: Translator<ScheduleDictionary>
+): string {
+  const seatNumber =
+    typeof entry.metadata?.seatNumber === "string" ? entry.metadata.seatNumber.trim() : ""
+  const seatLabel = seatNumber ? t("overview.seatNumber", { num: seatNumber }) : ""
+  return [entry.subtitle, entry.location, seatLabel].filter(Boolean).join(" · ")
+}
+
+function entryToActiveItem(
+  entry: ScheduleEntry,
+  range: [number, number],
+  ongoing: boolean,
+  t: Translator<ScheduleDictionary>
+): ActiveOverviewItem {
+  return {
+    title: entry.title,
+    detail: formatScheduleEntryDetail(entry, t),
+    range,
+    ongoing,
+    category: entry.category,
+    ...(entry.route ? { route: entry.route } : {}),
+  }
+}
+
+function courseToActiveItem(
+  course: Course,
+  range: [number, number],
+  ongoing: boolean
+): ActiveOverviewItem {
+  return {
+    title: course.name,
+    detail: [course.teacher, course.classroom].filter(Boolean).join(" · "),
+    range,
+    ongoing,
+    category: "course",
+  }
+}
+
+function buildActiveOverviewItem(params: {
+  readonly currentCourse: Course | null
+  readonly currentRange: [number, number] | null
+  readonly nextCourseInfo: { readonly course: Course; readonly range: [number, number] } | null
+  readonly todayExtraEntries: readonly {
+    readonly entry: ScheduleEntry
+    readonly time: { readonly startMinute: number; readonly endMinute: number } | null
+  }[]
+  readonly nowMinutes: number
+  readonly t: Translator<ScheduleDictionary>
+}): ActiveOverviewItem | null {
+  const { currentCourse, currentRange, nextCourseInfo, todayExtraEntries, nowMinutes, t } = params
+
+  const ongoingExam =
+    todayExtraEntries.find(
+      (item) =>
+        item.entry.category === "exam" &&
+        item.time &&
+        nowMinutes >= item.time.startMinute &&
+        nowMinutes < item.time.endMinute
+    ) ?? null
+  if (ongoingExam?.time) {
+    return entryToActiveItem(
+      ongoingExam.entry,
+      [ongoingExam.time.startMinute, ongoingExam.time.endMinute],
+      true,
+      t
+    )
+  }
+
+  if (currentCourse && currentRange) {
+    return courseToActiveItem(currentCourse, currentRange, true)
+  }
+
+  const ongoingOther =
+    todayExtraEntries.find(
+      (item) =>
+        item.entry.category !== "exam" &&
+        item.time &&
+        nowMinutes >= item.time.startMinute &&
+        nowMinutes < item.time.endMinute
+    ) ?? null
+  if (ongoingOther?.time) {
+    return entryToActiveItem(
+      ongoingOther.entry,
+      [ongoingOther.time.startMinute, ongoingOther.time.endMinute],
+      true,
+      t
+    )
+  }
+
+  const nextExam =
+    todayExtraEntries.find(
+      (item) => item.entry.category === "exam" && item.time && item.time.startMinute > nowMinutes
+    ) ?? null
+  const nextOther =
+    todayExtraEntries.find(
+      (item) => item.entry.category !== "exam" && item.time && item.time.startMinute > nowMinutes
+    ) ?? null
+
+  const candidates: Array<{
+    readonly priority: number
+    readonly startMinute: number
+    readonly item: ActiveOverviewItem
+  }> = []
+  if (nextExam?.time) {
+    candidates.push({
+      priority: 0,
+      startMinute: nextExam.time.startMinute,
+      item: entryToActiveItem(
+        nextExam.entry,
+        [nextExam.time.startMinute, nextExam.time.endMinute],
+        false,
+        t
+      ),
+    })
+  }
+  if (nextCourseInfo) {
+    candidates.push({
+      priority: 1,
+      startMinute: nextCourseInfo.range[0],
+      item: courseToActiveItem(nextCourseInfo.course, nextCourseInfo.range, false),
+    })
+  }
+  if (nextOther?.time) {
+    candidates.push({
+      priority: 2,
+      startMinute: nextOther.time.startMinute,
+      item: entryToActiveItem(
+        nextOther.entry,
+        [nextOther.time.startMinute, nextOther.time.endMinute],
+        false,
+        t
+      ),
+    })
+  }
+
+  if (candidates.length === 0) return null
+  candidates.sort((a, b) => a.startMinute - b.startMinute || a.priority - b.priority)
+  return candidates[0]!.item
 }
 
 export type CourseProgressWidgetProps = DerivedComponentProps<
@@ -264,8 +418,7 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
         overview.date,
         overview.weekday,
         overview.liveWeek?.week,
-        overview.timeMap,
-        { excludeCategories: ["exam"] }
+        overview.timeMap
       ).filter((item) => item.time !== null),
     [
       overview.date,
@@ -277,73 +430,14 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
   )
 
   const { currentCourse, currentRange, nextCourseInfo, nowMinutes } = overview
-  const ongoingEntry =
-    todayExtraEntries.find(
-      (item) => item.time && nowMinutes >= item.time.startMinute && nowMinutes < item.time.endMinute
-    ) ?? null
-  const nextEntry =
-    todayExtraEntries.find((item) => item.time && item.time.startMinute > nowMinutes) ?? null
-
-  const activeItem: {
-    readonly title: string
-    readonly detail: string
-    readonly range: [number, number]
-    readonly ongoing: boolean
-    readonly isEvent: boolean
-  } | null = (() => {
-    if (currentCourse && currentRange) {
-      return {
-        title: currentCourse.name,
-        detail: [currentCourse.teacher, currentCourse.classroom].filter(Boolean).join(" · "),
-        range: currentRange,
-        ongoing: true,
-        isEvent: false,
-      }
-    }
-    if (ongoingEntry?.time) {
-      return {
-        title: ongoingEntry.entry.title,
-        detail: [ongoingEntry.entry.subtitle, ongoingEntry.entry.location]
-          .filter(Boolean)
-          .join(" · "),
-        range: [ongoingEntry.time.startMinute, ongoingEntry.time.endMinute],
-        ongoing: true,
-        isEvent: ongoingEntry.entry.category === "personal",
-      }
-    }
-    if (nextCourseInfo && nextEntry?.time) {
-      if (nextEntry.time.startMinute < nextCourseInfo.range[0]) {
-        return {
-          title: nextEntry.entry.title,
-          detail: [nextEntry.entry.subtitle, nextEntry.entry.location].filter(Boolean).join(" · "),
-          range: [nextEntry.time.startMinute, nextEntry.time.endMinute],
-          ongoing: false,
-          isEvent: nextEntry.entry.category === "personal",
-        }
-      }
-    }
-    if (nextCourseInfo) {
-      return {
-        title: nextCourseInfo.course.name,
-        detail: [nextCourseInfo.course.teacher, nextCourseInfo.course.classroom]
-          .filter(Boolean)
-          .join(" · "),
-        range: nextCourseInfo.range,
-        ongoing: false,
-        isEvent: false,
-      }
-    }
-    if (nextEntry?.time) {
-      return {
-        title: nextEntry.entry.title,
-        detail: [nextEntry.entry.subtitle, nextEntry.entry.location].filter(Boolean).join(" · "),
-        range: [nextEntry.time.startMinute, nextEntry.time.endMinute],
-        ongoing: false,
-        isEvent: nextEntry.entry.category === "personal",
-      }
-    }
-    return null
-  })()
+  const activeItem = buildActiveOverviewItem({
+    currentCourse,
+    currentRange,
+    nextCourseInfo,
+    todayExtraEntries,
+    nowMinutes,
+    t,
+  })
 
   const queries: readonly OverviewQueryLike[] = [scheduleQuery, currentWeekQuery, periodsQuery]
   const settled = queries.every((q) => q.data !== undefined && q.error === null)
@@ -367,6 +461,22 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
     overview.liveWeek === null &&
     !activeItem
 
+  const activeHeaderKey = activeItem?.ongoing
+    ? activeItem.category === "exam"
+      ? "overview.ongoingExamNow"
+      : activeItem.category === "personal"
+        ? "overview.ongoingEventNow"
+        : "overview.ongoingNow"
+    : activeItem?.category === "exam"
+      ? "overview.nextExam"
+      : "overview.nextCourse"
+  const activeHref =
+    activeItem?.route && props.routeHref ? props.routeHref(activeItem.route) : props.scheduleHref
+  const openActive =
+    activeItem?.route && props.openRoute
+      ? () => props.openRoute!(activeItem.route!)
+      : props.openSchedule
+
   return (
     <Card data-overview-wide="" data-overview-course-progress="" className="gap-3 py-4">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 px-5">
@@ -376,12 +486,14 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
           ) : (
             <Clock className="size-3.5 text-muted-foreground" />
           )}
-          {t(
-            activeItem?.ongoing
-              ? activeItem.isEvent
-                ? "overview.ongoingEventNow"
-                : "overview.ongoingNow"
-              : "overview.nextCourse"
+          {t(activeHeaderKey)}
+          {activeItem?.category === "exam" && (
+            <Badge
+              variant="secondary"
+              className="h-4 bg-amber-500/15 px-1.5 text-[10px] font-medium tracking-normal text-amber-700 normal-case dark:text-amber-300"
+            >
+              {t("schedule.examTag")}
+            </Badge>
           )}
         </CardTitle>
         {activeItem && (
@@ -410,8 +522,8 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
             <div className="flex flex-col gap-2.5">
               <div className="flex flex-col gap-0.5">
                 <a
-                  href={props.scheduleHref}
-                  onClick={(event) => handleSpaClick(event, props.openSchedule)}
+                  href={activeHref}
+                  onClick={(event) => handleSpaClick(event, openActive)}
                   className="rounded-sm text-xl leading-snug font-bold tracking-tight outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {activeItem.title}
@@ -422,7 +534,7 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
               </div>
               {activeItem.ongoing && (
                 <Progress
-                  aria-label={t("overview.ongoingNow")}
+                  aria-label={t(activeHeaderKey)}
                   value={Math.min(
                     100,
                     Math.max(
@@ -475,6 +587,7 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
   const [activityCourse, setActivityCourse] = useState<Course | null>(null)
   const [activityWeek, setActivityWeek] = useState(1)
   const [activityOpen, setActivityOpen] = useState(false)
+  const [detailEntry, setDetailEntry] = useState<ScheduleEntry | null>(null)
   const [signinActivityId, setSigninActivityId] = useState<string | null>(null)
   const [signinType, setSigninType] = useState(1)
   const [signinOpen, setSigninOpen] = useState(false)
@@ -541,8 +654,7 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
         overview.date,
         overview.weekday,
         overview.liveWeek?.week,
-        overview.timeMap,
-        { excludeCategories: ["exam"] }
+        overview.timeMap
       ),
     [
       overview.date,
@@ -558,6 +670,7 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
       | {
           readonly kind: "course"
           readonly key: string
+          readonly priority: number
           readonly startMinute: number
           readonly startSection: number
           readonly course: Course
@@ -566,6 +679,7 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
       | {
           readonly kind: "entry"
           readonly key: string
+          readonly priority: number
           readonly startMinute: number
           readonly startSection: number
           readonly entry: ScheduleEntry
@@ -578,6 +692,7 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
       items.push({
         kind: "course",
         key: `course:${course.scheduleId ?? course.name}-${course.startSection}-${index}`,
+        priority: 1,
         startMinute: range ? range[0] : Number.POSITIVE_INFINITY,
         startSection: courseStartSection(course),
         course,
@@ -589,6 +704,7 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
       items.push({
         kind: "entry",
         key: `entry:${resolved.entry.id}`,
+        priority: resolved.entry.category === "exam" ? 0 : 2,
         startMinute: resolved.time ? resolved.time.startMinute : Number.POSITIVE_INFINITY,
         startSection: resolved.entry.sections?.startSection ?? Number.POSITIVE_INFINITY,
         entry: resolved.entry,
@@ -596,7 +712,10 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
       })
     }
 
-    return items.sort((a, b) => a.startMinute - b.startMinute || a.startSection - b.startSection)
+    return items.sort(
+      (a, b) =>
+        a.startMinute - b.startMinute || a.priority - b.priority || a.startSection - b.startSection
+    )
   }, [overview, todayExtraEntries])
 
   const noLiveWeek =
@@ -682,16 +801,18 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
             }
 
             const { entry, range } = item
+            const isExam = entry.category === "exam"
             const isCurrent =
               range !== null && overview.nowMinutes >= range[0] && overview.nowMinutes < range[1]
             const isPast = range !== null && !isCurrent && overview.nowMinutes >= range[1]
+            const entryDetail = formatScheduleEntryDetail(entry, t)
             return (
-              <a
+              <button
                 key={item.key}
-                href={props.scheduleHref}
-                onClick={(event) => handleSpaClick(event, props.openSchedule)}
+                type="button"
+                onClick={() => setDetailEntry(entry)}
                 className={cn(
-                  "flex w-full items-center gap-3.5 px-0 py-3.5 text-left transition-colors outline-none first:pt-0 last:pb-0 hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring",
+                  "flex w-full cursor-pointer items-center gap-3.5 px-0 py-3.5 text-left transition-colors outline-none first:pt-0 last:pb-0 hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring",
                   isPast && "opacity-55"
                 )}
               >
@@ -699,7 +820,13 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
                   aria-hidden="true"
                   className={cn(
                     "w-1 shrink-0 self-stretch rounded-full",
-                    isCurrent ? "bg-primary" : isPast ? "bg-border/70" : "bg-primary/30"
+                    isCurrent
+                      ? "bg-primary"
+                      : isPast
+                        ? "bg-border/70"
+                        : isExam
+                          ? "bg-amber-500/75"
+                          : "bg-primary/30"
                   )}
                 />
                 {range && (
@@ -712,22 +839,30 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
                 )}
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="truncate text-sm font-medium">{entry.title}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {[entry.subtitle, entry.location].filter(Boolean).join(" · ")}
-                  </span>
+                  {entryDetail && (
+                    <span className="truncate text-xs text-muted-foreground">{entryDetail}</span>
+                  )}
                 </span>
                 <Badge
                   variant="ghost"
                   className={cn(
                     "shrink-0 px-0 text-xs font-normal text-muted-foreground hover:bg-transparent",
-                    isCurrent && "font-semibold text-primary"
+                    isCurrent && "font-semibold text-primary",
+                    !isCurrent && isExam && "font-medium text-amber-600 dark:text-amber-400"
                   )}
                 >
                   {isCurrent
-                    ? t("overview.ongoingEventNow")
-                    : entry.badge || t("schedule.personalTag")}
+                    ? t(isExam ? "overview.ongoingExamNow" : "overview.ongoingEventNow")
+                    : entry.badge ||
+                      t(
+                        isExam
+                          ? "schedule.examTag"
+                          : entry.category === "custom"
+                            ? "schedule.customTag"
+                            : "schedule.personalTag"
+                      )}
                 </Badge>
-              </a>
+              </button>
             )
           })}
         </div>
@@ -761,6 +896,8 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
       >
         {listContent}
       </SectionCard>
+
+      <ScheduleEntryDetailDialog entry={detailEntry} t={t} onClose={() => setDetailEntry(null)} />
 
       <CourseActivityModal
         course={activityCourse}

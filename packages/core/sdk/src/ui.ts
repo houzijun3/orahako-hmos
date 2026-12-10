@@ -32,6 +32,12 @@ export interface PageSpec<
   readonly root?: boolean
   readonly dictionary?: Dict
   readonly children?: Children
+  /**
+   * When false, assumes all child slots in `children` are already declared in the
+   * slot registry (e.g. shared across multiple pages of the same plugin) and
+   * verifies them instead of declaring them. Defaults to true.
+   */
+  readonly declareChildren?: boolean
   readonly store?: Store
   /**
    * Returns renderer data; capture declared services in the `apply` closure.

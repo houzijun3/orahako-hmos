@@ -21,6 +21,7 @@ import { httpRuntimePlugin } from "@orahako/runtime-http"
 import { i18nRegistryPlugin } from "@orahako/runtime-i18n"
 import {
   hapticsRuntimePlugin,
+  mediaPlaybackRuntimePlugin,
   motionRuntimePlugin,
   nativeLifecycleRuntimePlugin,
   nativeRuntimePlugin,
@@ -64,6 +65,7 @@ export const platformPlugins = [
   nativeRuntimePlugin,
   hapticsRuntimePlugin,
   motionRuntimePlugin,
+  mediaPlaybackRuntimePlugin,
   nativeLifecycleRuntimePlugin,
   widgetRuntimePlugin,
   assetsRuntimePlugin,

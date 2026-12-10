@@ -183,7 +183,8 @@ export const examsPlugin = definePlugin({
           date: startClock.date,
           weekDay: startClock.weekday,
           time: { startMinute: startClock.minutes, endMinute: endClock.minutes },
-          remindable: false,
+          remindable: true,
+          route: "exams",
           metadata: {
             timeText: formatExamTime(exam),
             ...(exam.seatNumber ? { seatNumber: exam.seatNumber } : {}),

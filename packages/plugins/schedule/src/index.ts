@@ -33,13 +33,16 @@ import { AssistantMediaController } from "./assistant-media"
 import {
   CALENDAR_SYNC_CAPABILITY,
   ClassReminderAndWidgetController,
+  detectLiveUpdateSupported,
   NATIVE_FILES_CAPABILITY,
   NOTIFICATIONS_CORE_CAPABILITY,
   REMINDERS_CLASSES_CAPABILITY,
   WIDGETS_GENERIC_CAPABILITY,
   WIDGETS_SCHEDULE_CAPABILITY,
   type CalendarSyncStatus,
+  type ClassAlarmCategory,
   type ClassAlarmConfig,
+  type ClassAlarmLabels,
   type ClassReminderAndWidgetControllerOptions,
   type ScheduleSyncInput,
   type ScheduleWidgetId,
@@ -124,7 +127,9 @@ export const SCHEDULE_PLUGIN_ID = "orahako.schedule"
 export type {
   ActivePatchManager,
   CalendarSyncStatus,
+  ClassAlarmCategory,
   ClassAlarmConfig,
+  ClassAlarmLabels,
   ClassReminderAndWidgetControllerOptions,
   ClassReminderSettingsInject,
   ClassReminderSettingsProps,
@@ -264,16 +269,6 @@ const scheduleConfigSchema = {
 function normalizeEndpoint(value: string | undefined): string | undefined {
   const trimmed = value?.trim()
   return trimmed ? trimmed : undefined
-}
-
-function detectLiveUpdateSupported(isNative: boolean): boolean {
-  if (!isNative) return false
-  if (typeof navigator === "undefined" || typeof navigator.userAgent !== "string") {
-    return true
-  }
-  const match = /Android\s+(\d+)/i.exec(navigator.userAgent)
-  if (!match) return true
-  return Number(match[1]) >= 16
 }
 
 const SCHEDULE_INJECT = [
@@ -678,6 +673,7 @@ export const schedulePlugin = definePlugin({
             periodsSource,
             getExamTitlePrefix: () =>
               i18n.translator(scheduleDictionary)("schedule.examTitlePrefix"),
+            getTranslator: () => i18n.translator(scheduleDictionary),
           })
         : null
 
@@ -1074,6 +1070,10 @@ export const schedulePlugin = definePlugin({
       },
       scheduleHref: router.href({ route: "schedule" }),
       openSchedule: openScheduleRoute,
+      routeHref: (route: string) => router.href({ route }),
+      openRoute: (route: string) => {
+        router.push({ route })
+      },
       mobileBridge,
     })
 
@@ -1211,6 +1211,7 @@ export const schedulePlugin = definePlugin({
               pluginId: SCHEDULE_PLUGIN_ID,
               isNative: () => native.isNative,
               isLiveUpdateSupported: () => detectLiveUpdateSupported(native.isNative),
+              checkLiveUpdateSupported: () => controller.checkLiveUpdateSupported(),
               toggleClassReminder: (enabled) => controller.setClassReminderEnabled(enabled),
               requestExactAlarmPermission: () => native.requestExactAlarmPermission(),
               checkExactAlarmPermission,

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -22,6 +23,57 @@ internal fun shouldDeferLiveUpdate(
     activeStartAt: Long,
     activeEndAt: Long,
 ): Boolean = incomingStartAt > now && activeStartAt in 1..now && activeEndAt > now
+
+internal data class AlarmLabels(
+    val fallbackTitle: String? = null,
+    val alarmText: String? = null,
+    val beforeNow: String? = null,
+    val before: String? = null,
+    val during: String? = null,
+    val ongoing: String? = null,
+    val ended: String? = null,
+    val capsule: String? = null,
+    val conflict: String? = null,
+    val soonTitle: String? = null,
+) {
+    companion object {
+        val EMPTY = AlarmLabels()
+
+        fun fromJson(json: String?): AlarmLabels {
+            if (json.isNullOrBlank()) return EMPTY
+            return runCatching {
+                val obj = JSONObject(json)
+                fun opt(key: String): String? =
+                    obj.optString(key, "").trim().takeIf { it.isNotEmpty() && it != "null" }
+                AlarmLabels(
+                    fallbackTitle = opt("fallbackTitle"),
+                    alarmText = opt("alarmText"),
+                    beforeNow = opt("beforeNow"),
+                    before = opt("before"),
+                    during = opt("during"),
+                    ongoing = opt("ongoing"),
+                    ended = opt("ended"),
+                    capsule = opt("capsule"),
+                    conflict = opt("conflict"),
+                    soonTitle = opt("soonTitle"),
+                )
+            }.getOrDefault(EMPTY)
+        }
+    }
+}
+
+internal fun formatLabelTemplate(
+    template: String,
+    location: String? = null,
+    minutes: Int? = null,
+    count: Int? = null,
+): String {
+    var result = template
+    if (location != null) result = result.replace("{location}", location)
+    if (minutes != null) result = result.replace("{minutes}", minutes.toString())
+    if (count != null) result = result.replace("{count}", count.toString())
+    return result
+}
 
 /**
  * 上课提醒的 Live Update：
@@ -66,7 +118,8 @@ object ClassLiveUpdate {
     const val EXTRA_CLASSROOM = "classroom"
     const val EXTRA_REMIND = "remind_minutes"
     const val EXTRA_CONFLICT = "conflict_count"
-    const val EXTRA_CATEGORY = "category"
+    const val EXTRA_LABELS_JSON = "labels_json"
+    const val EXTRA_DEEP_LINK = "deep_link"
     const val EXTRA_ENDED_DEADLINE = "class_live_update_ended_deadline"
 
     fun notificationId(alarmId: String): Int = ("class:$alarmId").hashCode()
@@ -83,7 +136,8 @@ object ClassLiveUpdate {
         remindMinutes: Int,
         conflictCount: Int = 1,
         endAt: Long = 0L,
-        category: String = "course",
+        labelsJson: String? = null,
+        deepLink: String? = null,
     ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
         if (isEnded(context, alarmId)) return true
@@ -91,7 +145,7 @@ object ClassLiveUpdate {
             Log.d(TAG, "Deferring $alarmId until the active class ends")
             return false
         }
-        val extras = buildExtras(courseName, classroom, startAt, endAt, remindMinutes, conflictCount, category)
+        val extras = buildExtras(courseName, classroom, startAt, endAt, remindMinutes, conflictCount, labelsJson, deepLink)
         updatePhase(context, alarmId, extras)
         if (startAt > System.currentTimeMillis()) {
             schedule(context, ACTION_CLASS_STARTED, alarmId, startAt, extras)
@@ -151,6 +205,8 @@ object ClassLiveUpdate {
         if (next != null && next.optBoolean("liveUpdateEnabled", false) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             val startAt = ClassReminderService.startAt(next)
+            val nextLabels = next.optJSONObject("labels")?.toString()
+            val nextDeepLink = ClassReminderService.resolveDeepLink(context, next).toString()
             post(
                 context,
                 next.optString("alarmId"),
@@ -161,7 +217,8 @@ object ClassLiveUpdate {
                 next.optInt("remindMinutes", 15),
                 next.optInt("conflictCount", 1),
                 next.optLong("endAt", 0L),
-                next.optString("category", "course").ifBlank { "course" },
+                labelsJson = nextLabels,
+                deepLink = nextDeepLink,
             )
             return
         }
@@ -171,15 +228,16 @@ object ClassLiveUpdate {
     private fun showEnded(context: Context, alarmId: String, extras: Bundle) {
         // 结束胶囊仍走同一推广模板；解除前台绑定后另设显式撤下边界。
         ClassReminderService.detachLiveNotification(alarmId)
-        val isEvent = extras.getString(EXTRA_CATEGORY) == "event"
-        val ended = context.getString(
-            if (isEvent) R.string.event_live_update_ended else R.string.class_live_update_ended
-        )
+        val labels = AlarmLabels.fromJson(extras.getString(EXTRA_LABELS_JSON))
+        val ended = labels.ended ?: context.getString(R.string.schedule_live_update_ended)
         val deadline = System.currentTimeMillis() + ENDED_TIMEOUT_MS
+        val deepLinkUri = parseDeepLink(extras.getString(EXTRA_DEEP_LINK))
         // 你真的在Review啊
         publish(
             context, alarmId, extras.getString(EXTRA_COURSE).orEmpty(),
-            ended, ended, 100, ENDED_TIMEOUT_MS, deadline
+            ended, ended, 100, ENDED_TIMEOUT_MS, deadline,
+            deepLink = deepLinkUri,
+            soonTitle = labels.soonTitle,
         )
         scheduleEndedCleanup(context, alarmId, Bundle().apply {
             putLong(EXTRA_ENDED_DEADLINE, deadline)
@@ -244,15 +302,12 @@ object ClassLiveUpdate {
         }
         val classroom = extras.getString(EXTRA_CLASSROOM).orEmpty()
         val conflictCount = extras.getInt(EXTRA_CONFLICT, 1)
-        val isEvent = extras.getString(EXTRA_CATEGORY) == "event"
+        val labels = AlarmLabels.fromJson(extras.getString(EXTRA_LABELS_JSON))
         // qwq
         val courseName = extras.getString(EXTRA_COURSE).orEmpty()
         val room = cleanRoom(classroom).ifBlank {
             courseName.ifBlank {
-                context.getString(
-                    if (isEvent) R.string.notify_fallback_alarm_event
-                    else R.string.notify_fallback_alarm_course
-                )
+                labels.fallbackTitle ?: context.getString(R.string.notify_fallback_alarm_schedule)
             }
         }
 
@@ -260,17 +315,12 @@ object ClassLiveUpdate {
         val progress: Int
         if (startAt > 0 && now >= startAt && endAt > startAt) {
             val left = ((endAt - now).coerceAtLeast(0L) + 59_999L) / 60_000L
-            text = context.getString(
-                if (isEvent) R.string.event_live_update_during else R.string.class_live_update_during,
-                room,
-                left.toInt(),
-            )
+            text = labels.during?.let { formatLabelTemplate(it, location = room, minutes = left.toInt()) }
+                ?: context.getString(R.string.schedule_live_update_during, room, left.toInt())
             val total = (endAt - startAt).coerceAtLeast(1L)
             progress = (((now - startAt) * 100) / total).toInt().coerceIn(0, 100)
         } else if (startAt > 0 && now >= startAt) {
-            text = context.getString(
-                if (isEvent) R.string.event_live_update_ongoing else R.string.class_live_update_in_class
-            )
+            text = labels.ongoing ?: context.getString(R.string.schedule_live_update_ongoing)
             progress = 100
         } else {
             val window = NEXT_CLASS_WINDOW_MS
@@ -278,47 +328,40 @@ object ClassLiveUpdate {
             val left = ((remaining + 59_999L) / 60_000L).toInt()
             text = buildString {
                 if (conflictCount > 1) {
-                    append(context.getString(R.string.class_live_update_conflict, conflictCount))
+                    val conflictText = labels.conflict?.let { formatLabelTemplate(it, count = conflictCount) }
+                        ?: context.getString(R.string.schedule_live_update_conflict, conflictCount)
+                    append(conflictText)
                     append(" · ")
                 }
                 append(
                     if (left <= 0) {
-                        context.getString(
-                            if (isEvent) R.string.event_live_update_before_now
-                            else R.string.class_live_update_before_now,
-                            room,
-                        )
+                        labels.beforeNow?.let { formatLabelTemplate(it, location = room) }
+                            ?: context.getString(R.string.schedule_live_update_before_now, room)
                     } else {
-                        context.getString(
-                            if (isEvent) R.string.event_live_update_before
-                            else R.string.class_live_update_before,
-                            room,
-                            left,
-                        )
+                        labels.before?.let { formatLabelTemplate(it, location = room, minutes = left) }
+                            ?: context.getString(R.string.schedule_live_update_before, room, left)
                     }
                 )
             }
             progress = (((window - remaining) * 100) / window).toInt().coerceIn(0, 100)
         }
 
-        val capsule = if (startAt > 0 && now >= startAt && endAt > startAt) {
-            context.getString(
-                R.string.class_live_update_capsule,
-                (((endAt - now).coerceAtLeast(0L) + 59_999L) / 60_000L).toInt()
-            )
+        val capsuleMinutes = if (startAt > 0 && now >= startAt && endAt > startAt) {
+            (((endAt - now).coerceAtLeast(0L) + 59_999L) / 60_000L).toInt()
         } else {
-            val remaining = (startAt - now).coerceAtLeast(0L)
-            context.getString(
-                R.string.class_live_update_capsule,
-                ((remaining + 59_999L) / 60_000L).toInt()
-            )
-        }
+            ((startAt - now).coerceAtLeast(0L) + 59_999L) / 60_000L
+        }.toInt()
+        val capsule = labels.capsule?.let { formatLabelTemplate(it, minutes = capsuleMinutes) }
+            ?: context.getString(R.string.schedule_live_update_capsule, capsuleMinutes)
+        val deepLinkUri = parseDeepLink(extras.getString(EXTRA_DEEP_LINK))
         val signature = "$text|$capsule|$progress"
         if (lastSignature[alarmId] != signature || ClassReminderService.needsForegroundNotification()) {
             lastSignature[alarmId] = signature
             publish(
                 context, alarmId, courseName, text, capsule, progress,
-                startAt = startAt, endAt = endAt
+                startAt = startAt, endAt = endAt,
+                deepLink = deepLinkUri,
+                soonTitle = labels.soonTitle,
             )
         }
     }
@@ -335,15 +378,19 @@ object ClassLiveUpdate {
         endedDeadline: Long = 0L,
         startAt: Long = 0L,
         endAt: Long = 0L,
+        deepLink: Uri? = null,
+        soonTitle: String? = null,
     ) {
         ClassReminderNotifications.ensureChannels(context)
         val notification = Notification.Builder(context, LIVE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_class)
             .setColor(ACCENT_COLOR)
             .setCategory(Notification.CATEGORY_EVENT)
-            .setContentTitle(courseName.ifBlank { context.getString(R.string.class_live_update_soon) })
+            .setContentTitle(
+                courseName.ifBlank { soonTitle ?: context.getString(R.string.schedule_live_update_soon) }
+            )
             .setContentText(text)
-            .setContentIntent(openScheduleIntent(context))
+            .setContentIntent(openTargetIntent(context, deepLink))
             .setOngoing(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setOnlyAlertOnce(true)
@@ -412,8 +459,17 @@ object ClassLiveUpdate {
                 android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_stat_class)
             )
 
-    private fun openScheduleIntent(context: Context): PendingIntent =
-        NativeHostApp.activityPendingIntent(context, deepLink = scheduleDeepLink(context))
+    private fun parseDeepLink(raw: String?): Uri? =
+        raw?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+
+    private fun openTargetIntent(context: Context, deepLink: Uri?): PendingIntent {
+        val target = deepLink ?: scheduleDeepLink(context)
+        return NativeHostApp.activityPendingIntent(
+            context,
+            requestCode = target.toString().hashCode(),
+            deepLink = target,
+        )
+    }
 
 
     internal fun findNextClass(context: Context, currentAlarmId: String, endedAt: Long): JSONObject? = try {
@@ -448,7 +504,8 @@ object ClassLiveUpdate {
         endAt: Long,
         remindMinutes: Int,
         conflictCount: Int,
-        category: String = "course",
+        labelsJson: String? = null,
+        deepLink: String? = null,
     ): Bundle = Bundle().apply {
         putString(EXTRA_COURSE, courseName)
         putString(EXTRA_CLASSROOM, classroom)
@@ -456,7 +513,8 @@ object ClassLiveUpdate {
         putLong(EXTRA_END_AT, endAt)
         putInt(EXTRA_REMIND, remindMinutes)
         putInt(EXTRA_CONFLICT, conflictCount)
-        putString(EXTRA_CATEGORY, category)
+        if (!labelsJson.isNullOrBlank()) putString(EXTRA_LABELS_JSON, labelsJson)
+        if (!deepLink.isNullOrBlank()) putString(EXTRA_DEEP_LINK, deepLink)
     }
 
     /** 取消某个课次的阶段闹钟（开课/下课/刷新）。 */

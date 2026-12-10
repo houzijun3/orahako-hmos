@@ -1,10 +1,12 @@
-import { Download, Package, Puzzle, RefreshCw, Trash2 } from "lucide-react"
+import { Download, Package, Puzzle, RefreshCw, ShieldAlert, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import {
   findAvailableUpdates,
   loadCachedPluginMarket,
+  loadCachedPluginMarketStats,
   loadPluginMarket,
+  loadPluginMarketStats,
   selectCompatibleRelease,
   type AvailablePluginUpdate,
   type DerivedComponentProps,
@@ -12,6 +14,7 @@ import {
   type MarketplaceBundle,
   type MarketplaceIndex,
   type MarketplacePlugin,
+  type MarketplacePluginStats,
   type MarketplacePluginWithdrawn,
   type MarketplaceRelease,
   type ObservableSource,
@@ -31,9 +34,11 @@ import {
 import {
   Badge,
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   Empty,
@@ -65,6 +70,7 @@ import {
   renderPluginAppearanceAction,
   WithdrawnNotice,
 } from "./shared"
+import type { PLUGIN_MANAGER_PAGE_CHILDREN } from "./slots-declare"
 import type { PluginManagerPreferencesStore } from "./store"
 
 const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -164,7 +170,7 @@ export interface PluginsPageInject {
 export type PluginsPageProps = DerivedComponentProps<
   Record<string, never>,
   PluginsDictionary,
-  undefined,
+  typeof PLUGIN_MANAGER_PAGE_CHILDREN,
   PluginManagerPreferencesStore,
   PluginsPageInject
 >
@@ -212,6 +218,8 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const {
     t,
     locale,
+    renderSlot,
+    renderSlotChain,
     useStore,
     actions,
     enablePlugin,
@@ -259,6 +267,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const autoCheckUpdates = useStore((s) => s.autoCheckUpdates)
   const lastUpdateCheck = useStore((s) => s.lastUpdateCheck)
   const showSystemPlugins = useStore((s) => s.showSystemPlugins)
+  const skipSideloadWarning = useStore((s) => s.skipSideloadWarning)
   const marketEnabled = preference.marketEnabled ?? false
   const customMarketUrl = preference.customMarketUrl ?? ""
   const [defaultMarketUrl] = useState(() => getMarketUrl())
@@ -267,6 +276,9 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const [market, setMarket] = useState<PluginMarketResult | undefined>(() =>
     marketUrl ? loadCachedPluginMarket(marketUrl) : undefined
   )
+  const [marketStats, setMarketStats] = useState<
+    Readonly<Record<string, MarketplacePluginStats>> | undefined
+  >(() => (marketUrl ? loadCachedPluginMarketStats(marketUrl)?.plugins : undefined))
   // Only show the offline fallback notice when a network request actually failed
   // and fell back to cache — never simply because initial state hydrated from cache.
   const [marketOffline, setMarketOffline] = useState(false)
@@ -286,6 +298,9 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   if (detailPluginId !== null && detailPluginId !== renderedDetailId) {
     setRenderedDetailId(detailPluginId)
   }
+  const [sideloadDialogOpen, setSideloadDialogOpen] = useState(false)
+  const [dontShowSideloadAgain, setDontShowSideloadAgain] = useState(false)
+  const sideloadInputRef = useRef<HTMLInputElement>(null)
   const checkingRef = useRef(false)
   const initialFetchUrlRef = useRef<string | undefined>(undefined)
 
@@ -364,6 +379,9 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
       setMarket(resolved)
       setMarketOffline(resolved.stale)
       if (!resolved.stale) actions.setLastUpdateCheck(Date.now())
+      void loadPluginMarketStats(marketUrl).then((statsIndex) => {
+        if (statsIndex) setMarketStats(statsIndex.plugins)
+      })
     } catch (error) {
       setMarketOffline(false)
       setMarketError(error instanceof Error ? error.message : String(error))
@@ -375,6 +393,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
 
   useEffect(() => {
     setMarket(marketUrl ? loadCachedPluginMarket(marketUrl) : undefined)
+    setMarketStats(marketUrl ? loadCachedPluginMarketStats(marketUrl)?.plugins : undefined)
     setMarketOffline(false)
     setMarketError(undefined)
     if (!marketUrl) {
@@ -653,6 +672,24 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     return true
   }
 
+  const handleSideloadClick = (): void => {
+    if (locked) return
+    if (skipSideloadWarning) {
+      sideloadInputRef.current?.click()
+      return
+    }
+    setDontShowSideloadAgain(false)
+    setSideloadDialogOpen(true)
+  }
+
+  const confirmSideloadWarning = (): void => {
+    if (dontShowSideloadAgain) {
+      actions.setSkipSideloadWarning(true)
+    }
+    setSideloadDialogOpen(false)
+    sideloadInputRef.current?.click()
+  }
+
   const installedSection = (
     <div className="flex flex-col gap-6">
       {marketUrl && (
@@ -750,13 +787,25 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
             <Puzzle className="size-4" />
             {t("installed")}
           </h2>
-          <label className="inline-flex cursor-pointer items-center gap-2 pr-1 text-sm text-primary">
-            <Download className="size-4" />
-            {t("sideload")}
+          <div className="flex items-center">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={locked}
+              data-plugin-sideload-trigger=""
+              className="h-8 gap-1.5 px-2 text-sm text-primary hover:text-primary"
+              onClick={handleSideloadClick}
+            >
+              <Download data-icon="inline-start" className="size-4" />
+              {t("sideload")}
+            </Button>
             <input
+              ref={sideloadInputRef}
               type="file"
               accept=".zip,application/zip"
               className="hidden"
+              data-plugin-sideload-input=""
               disabled={locked}
               onChange={(event) => {
                 const file = event.target.files?.[0]
@@ -769,7 +818,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                 }
               }}
             />
-          </label>
+          </div>
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">{t("trustWarning")}</p>
         {installedGroups.length === 0 ? (
@@ -925,6 +974,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         t={t}
         locale={locale}
         market={market}
+        marketStats={marketStats}
         marketOffline={marketOffline}
         marketError={marketError}
         compatiblePlugins={compatibleMarketPlugins}
@@ -948,6 +998,10 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
           switchTab("categories")
         }}
         renderAppearanceAction={renderAppearanceAction}
+        renderToolbarSlot={(owner) => renderSlot("plugins.market.toolbar", owner)}
+        renderMarketViewSlot={(owner, children) =>
+          renderSlotChain("plugins.market.view", owner, children)
+        }
       />
     ) : null
 
@@ -991,8 +1045,10 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                 pluginId={(detailPluginId ?? renderedDetailId)!}
                 inDialog
                 market={market}
+                marketStats={marketStats}
                 marketUrl={marketUrl}
                 t={t}
+                locale={locale}
                 states={states}
                 packages={packages}
                 installing={installing}
@@ -1013,6 +1069,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                 onUninstalled={clearSessionInstalled}
                 openPluginDetail={(nextId) => setDetailPluginId(nextId)}
                 navigateBack={() => setDetailPluginId(null)}
+                renderDetailFooter={(owner) => renderSlot("plugins.detail.footer", owner)}
               />
             </div>
           </DialogContent>
@@ -1026,6 +1083,34 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         onCancel={() => setPendingInstall(null)}
         onConfirm={() => void confirmPendingInstall()}
       />
+
+      <Dialog open={sideloadDialogOpen} onOpenChange={setSideloadDialogOpen}>
+        <DialogContent className="sm:max-w-md" data-plugin-sideload-dialog="">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="size-4 text-amber-600 dark:text-amber-400" />
+              <span>{t("sideloadWarningTitle")}</span>
+            </DialogTitle>
+            <DialogDescription>{t("sideloadWarningDesc")}</DialogDescription>
+          </DialogHeader>
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-foreground select-none">
+            <Checkbox
+              checked={dontShowSideloadAgain}
+              onCheckedChange={(checked) => setDontShowSideloadAgain(checked === true)}
+              data-plugin-sideload-dont-show=""
+            />
+            <span>{t("sideloadWarningDontShow")}</span>
+          </label>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setSideloadDialogOpen(false)}>
+              {t("sideloadWarningCancel")}
+            </Button>
+            <Button type="button" data-plugin-sideload-confirm="" onClick={confirmSideloadWarning}>
+              {t("sideloadWarningContinue")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

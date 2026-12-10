@@ -37,6 +37,13 @@ export {
   type DisposableMotionService,
   type MotionServiceOptions,
 } from "./motion"
+export {
+  createMediaPlaybackService,
+  MEDIA_PLAYBACK_RUNTIME_PLUGIN_ID,
+  mediaPlaybackRuntimePlugin,
+  type DisposableMediaPlaybackService,
+  type MediaPlaybackServiceOptions,
+} from "./media-playback"
 
 export const NATIVE_FILES_CAPABILITY = "native.files@1"
 export const NOTIFICATIONS_CORE_CAPABILITY = "notifications.core@1"

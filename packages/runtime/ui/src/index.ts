@@ -216,7 +216,13 @@ export class PluginUIRegistry
     }
 
     const registrantSlots = resolvePluginSlots(registrantCtx, manifest)
-    const disposeChildren = declareContributionChildren(registrantSlots, spec.children)
+    let disposeChildren: () => void
+    if (spec.declareChildren === false) {
+      assertContributionChildrenDeclared(registrantSlots, spec.children)
+      disposeChildren = () => {}
+    } else {
+      disposeChildren = declareContributionChildren(registrantSlots, spec.children)
+    }
 
     let ownedStore: StoreInstance<unknown, Record<string, never>> | undefined
     let resolvedStore: unknown = spec.store

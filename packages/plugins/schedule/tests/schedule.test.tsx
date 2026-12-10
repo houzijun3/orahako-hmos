@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react"
+import { act, type ComponentType, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -39,6 +39,7 @@ import { NamespacedStorageService } from "@orahako/runtime-storage"
 import { uiRegistryPlugin } from "@orahako/runtime-ui"
 import {
   createObservableSource,
+  createTranslator,
   definePlugin,
   PLUGIN_API_VERSION,
   validatePluginManifest,
@@ -48,9 +49,11 @@ import {
 } from "@orahako/sdk"
 import * as publicApi from "../src"
 import { SCHEDULE_PLUGIN_ID, schedulePlugin } from "../src"
+import { CourseProgressWidget, TodayCoursesWidget } from "../src/overview-widgets"
 import {
   CALENDAR_SYNC_CAPABILITY,
   ClassReminderAndWidgetController,
+  detectLiveUpdateSupported,
   NATIVE_FILES_CAPABILITY,
   computeClassAlarms,
   NOTIFICATIONS_CORE_CAPABILITY,
@@ -1802,5 +1805,238 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
     activeUnmount = undefined
     await dom.unmount()
     runtime.dispose()
+  })
+
+  it("includes remindable exams in alarms and prioritizes exams in overview schedule widgets", () => {
+    const now = new Date("2026-09-07T08:30:00+08:00")
+    const examEntry: ScheduleEntry = {
+      id: "exam:calculus",
+      sourceId: "exams",
+      sourcePluginId: "orahako.exams",
+      category: "exam",
+      title: "高等数学期末考试",
+      subtitle: "闭卷",
+      location: "东区 B201",
+      date: "2026-09-07",
+      weekDay: 1,
+      time: { startMinute: 9 * 60, endMinute: 11 * 60 },
+      remindable: true,
+      route: "exams",
+      metadata: { seatNumber: "32", timeText: "09:00-11:00" },
+    }
+
+    const alarms = computeClassAlarms(
+      [],
+      null,
+      samplePeriods,
+      1,
+      undefined,
+      15,
+      new Date("2026-09-07T07:00:00+08:00"),
+      "Asia/Shanghai",
+      [examEntry],
+      {
+        formatSeat: (num) => `座位 ${num}`,
+        resolveLabels: () => ({
+          alarmText: "{minutes}分钟后开考",
+          ongoing: "正在考试",
+        }),
+      }
+    )
+    expect(alarms).toEqual([
+      expect.objectContaining({
+        alarmId: "entry:2026-09-07|exam:calculus",
+        courseName: "高等数学期末考试",
+        classroom: "东区 B201 · 座位 32",
+        category: "exam",
+        deepLinkRoute: "exams",
+        labels: {
+          alarmText: "{minutes}分钟后开考",
+          ongoing: "正在考试",
+        },
+      }),
+    ])
+
+    const zh = createTranslator(scheduleDictionary, () => "zh")
+    const readyQuery = <T,>(data: T) => ({
+      status: "success" as const,
+      data,
+      error: null,
+      isLoading: false,
+      isRefreshing: false,
+      isStale: false,
+      updatedAt: now.getTime(),
+      refresh: async () => undefined,
+    })
+
+    const sharedProps = {
+      owner: SCHEDULE_PLUGIN_ID,
+      locale: "zh" as const,
+      t: zh,
+      useStore: () => ({ byScope: {} }),
+      useClockTick: () => now.getTime(),
+      useProvider: () => ({
+        status: "ready" as const,
+        schoolId: "ysu",
+        provider: {
+          id: "ysu",
+          slices: {
+            timetable: {
+              scheduleRules: { timeZone: "Asia/Shanghai" },
+            },
+          },
+        },
+        error: null,
+        generation: 1,
+      }),
+      useSession: () => ({
+        activeSchoolId: "ysu",
+        credential: null,
+        username: "20250001",
+        isAuthenticated: true,
+        sessionExpired: false,
+        hasHydrated: true,
+        artifacts: {},
+      }),
+      usePatchesHydrated: () => true,
+      useCustomizations: () => ({ overridesByScope: {}, customItems: [] }),
+      useCustomizationsHydrated: () => true,
+      useScheduleState: () => ({
+        entries: [examEntry],
+        allEntries: [examEntry],
+        sources: [],
+      }),
+      useSchedule: () => readyQuery([sampleCourses[0]!]),
+      useCurrentWeek: () => readyQuery(sampleWeek),
+      useTermCalendar: () => readyQuery(sampleCalendar),
+      usePeriods: () => readyQuery(samplePeriods),
+      scheduleHref: "/?route=schedule",
+      openSchedule: vi.fn(),
+      routeHref: (route: string) => `/?route=${route}`,
+      openRoute: vi.fn(),
+      mobileBridge: {
+        hasMobileSupport: () => false,
+        getCurrentLesson: vi.fn(),
+        getSigninContext: vi.fn(),
+        signIn: vi.fn(),
+      },
+    }
+
+    // At 08:30, sampleCourses[0] (08:00-09:40) is ongoing, so it shows while exam starts at 09:00
+    const ProgressComp = CourseProgressWidget as unknown as ComponentType<Record<string, unknown>>
+    const duringCourseHtml = renderToStaticMarkup(<ProgressComp {...sharedProps} />)
+    expect(duringCourseHtml).toContain("正在上课")
+    expect(duringCourseHtml).toContain("高等数学")
+
+    // At 09:10, both sampleCourses[0] (08:00-09:40) and examEntry (09:00-11:00) are ongoing; exam wins!
+    const duringExamHtml = renderToStaticMarkup(
+      <ProgressComp {...sharedProps} useClockTick={() => Date.parse("2026-09-07T09:10:00+08:00")} />
+    )
+    expect(duringExamHtml).toContain("正在考试")
+    expect(duringExamHtml).toContain("高等数学期末考试")
+    expect(duringExamHtml).toContain("座位 32")
+    expect(duringExamHtml).toContain('href="/?route=exams"')
+
+    // When no course is running and exam is next up (08:45 before 09:00):
+    const upcomingExamHtml = renderToStaticMarkup(
+      <ProgressComp
+        {...sharedProps}
+        useClockTick={() => Date.parse("2026-09-07T08:45:00+08:00")}
+        useSchedule={() => readyQuery([])}
+      />
+    )
+    expect(upcomingExamHtml).toContain("下一场考试")
+    expect(upcomingExamHtml).toContain("高等数学期末考试")
+    expect(upcomingExamHtml).toContain("座位 32")
+
+    // TodayCoursesWidget includes the exam with seat number
+    const TodayComp = TodayCoursesWidget as unknown as ComponentType<Record<string, unknown>>
+    const todayHtml = renderToStaticMarkup(<TodayComp {...sharedProps} />)
+    expect(todayHtml).toContain("高等数学期末考试")
+    expect(todayHtml).toContain("东区 B201 · 座位 32")
+    expect(todayHtml).toContain("考试")
+  })
+
+  it("detects Live Update support without breaking on reduced Android 10; K user agent", async () => {
+    expect(detectLiveUpdateSupported(false)).toBe(false)
+
+    const prevNavigator = globalThis.navigator
+    Object.defineProperty(globalThis, "navigator", {
+      value: {
+        userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Mobile Safari/537.36",
+      },
+      configurable: true,
+    })
+    try {
+      expect(detectLiveUpdateSupported(true)).toBe(true)
+    } finally {
+      Object.defineProperty(globalThis, "navigator", {
+        value: prevNavigator,
+        configurable: true,
+      })
+    }
+
+    const nativeSupported = createNativeService({
+      isNative: () => true,
+      loadCapabilities: async () => [],
+      capabilities: {
+        list: () => [
+          {
+            id: "reminders.classes",
+            version: 1,
+            methods: ["schedule", "cancel", "checkLiveUpdateSupport"],
+          },
+        ],
+        has: (id) => id === REMINDERS_CLASSES_CAPABILITY,
+        acquire: async () => async () => {},
+        invoke: (async () => ({ supported: true, sdkInt: 36 })) as never,
+      },
+    })
+    const settingsStore = scheduleSettingsStore.create()
+    const patchesStore = schedulePatchesStore.create()
+    const session = {
+      getSnapshot: () => ({
+        activeSchoolId: null,
+        credential: null,
+        username: null,
+        isAuthenticated: false,
+        sessionExpired: false,
+        hasHydrated: true,
+        artifacts: {},
+      }),
+      state: { getSnapshot: () => ({}) as never, subscribe: () => () => {} },
+    }
+    const provider = {
+      getSnapshot: () => ({
+        status: "unavailable",
+        schoolId: null,
+        provider: null,
+        error: null,
+        generation: 0,
+      }),
+      state: { getSnapshot: () => ({}) as never, subscribe: () => () => {} },
+    }
+    const controller = new ClassReminderAndWidgetController({
+      pluginId: SCHEDULE_PLUGIN_ID,
+      settingsStore,
+      patchesStore,
+      provider: provider as never,
+      session: session as never,
+      native: nativeSupported,
+      widgets: {
+        update: vi.fn(),
+        clear: vi.fn(),
+        requestPin: vi.fn(),
+        list: vi.fn(),
+        updateSettings: vi.fn(),
+        reconcile: vi.fn(),
+        invoke: vi.fn(),
+      } as never,
+      loadCapabilities: async () => [],
+    })
+    await expect(controller.checkLiveUpdateSupported()).resolves.toBe(true)
+    await controller.dispose()
+    settingsStore.dispose()
+    patchesStore.dispose()
   })
 })

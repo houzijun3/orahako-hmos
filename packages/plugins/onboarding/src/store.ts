@@ -32,9 +32,22 @@ export const onboardingDictionary = defineDictionary({
     chooseSchoolDesc: "选择所属院校以接入对应的教务与校园服务",
     online: "在线插件",
     builtin: "内置",
+    localImported: "本地导入",
     loadingSchools: "正在获取在线学校…",
     discoveryFailed: "无法获取在线学校列表",
     moreSchools: "探索更多学校",
+    importPlugin: "导入自定义插件",
+    importingPlugin: "正在导入…",
+    importSuccessSchool: "已导入“{name}”，请确认后继续",
+    importSuccessOther: "已安装插件“{name}”（未包含新的学校服务）",
+    importFailed: "导入失败：{reason}",
+    importFailedGeneric: "插件导入失败，请确认文件为有效的插件包",
+    sideloadWarningTitle: "导入自定义插件",
+    sideloadWarningDesc:
+      "本地插件包未经插件市场审核，安装后将在应用内运行。请仅导入来自可信来源的插件文件。",
+    sideloadWarningDontShow: "不再提醒",
+    sideloadWarningCancel: "取消",
+    sideloadWarningContinue: "选择插件包",
     schoolLocked: "确认后将无法修改",
     confirm: "确认并继续",
     installing: "正在配置…",
@@ -98,9 +111,22 @@ export const onboardingDictionary = defineDictionary({
     chooseSchoolDesc: "Select your institution to connect academic services",
     online: "Online plugin",
     builtin: "Built-in",
+    localImported: "Local",
     loadingSchools: "Loading online schools…",
     discoveryFailed: "Could not load online schools",
     moreSchools: "Explore more schools",
+    importPlugin: "Import plugin",
+    importingPlugin: "Importing…",
+    importSuccessSchool: "Imported {name}. Confirm below to continue.",
+    importSuccessOther: "Installed {name} (no new school provider added).",
+    importFailed: "Import failed: {reason}",
+    importFailedGeneric: "Failed to import plugin. Make sure the file is a valid plugin package.",
+    sideloadWarningTitle: "Import custom plugin",
+    sideloadWarningDesc:
+      "Local plugin packages are not reviewed by the marketplace and run inside the app. Only import files from sources you trust.",
+    sideloadWarningDontShow: "Don't show again",
+    sideloadWarningCancel: "Cancel",
+    sideloadWarningContinue: "Choose ZIP file",
     schoolLocked: "Cannot be changed after confirmation",
     confirm: "Confirm and continue",
     installing: "Configuring…",
@@ -134,12 +160,14 @@ export type OnboardingDictionary = typeof onboardingDictionary
 export interface OnboardingState {
   readonly completed: boolean
   readonly selectedSchoolId: string | null
+  readonly skipSideloadWarning: boolean
 }
 
 export const onboardingStore = defineStore({
   init: (): OnboardingState => ({
     completed: false,
     selectedSchoolId: null,
+    skipSideloadWarning: false,
   }),
   persist: {
     key: "onboarding",
@@ -152,6 +180,11 @@ export const onboardingStore = defineStore({
         ...prev,
         selectedSchoolId: schoolId,
       }))
+    },
+    setSkipSideloadWarning(ctx, skipSideloadWarning: boolean) {
+      ctx.set((prev) =>
+        prev.skipSideloadWarning === skipSideloadWarning ? prev : { ...prev, skipSideloadWarning }
+      )
     },
     complete(ctx) {
       ctx.set((prev) => ({

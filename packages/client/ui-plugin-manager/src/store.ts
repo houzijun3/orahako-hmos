@@ -4,12 +4,14 @@ export interface PluginManagerPreferencesState {
   readonly autoCheckUpdates: boolean
   readonly lastUpdateCheck: number
   readonly showSystemPlugins: boolean
+  readonly skipSideloadWarning: boolean
 }
 
 const initialPreferences = (): PluginManagerPreferencesState => ({
   autoCheckUpdates: true,
   lastUpdateCheck: 0,
   showSystemPlugins: false,
+  skipSideloadWarning: false,
 })
 
 export const pluginManagerPreferencesStore = defineStore({
@@ -33,6 +35,11 @@ export const pluginManagerPreferencesStore = defineStore({
     setShowSystemPlugins(ctx, showSystemPlugins: boolean) {
       ctx.set((prev) =>
         prev.showSystemPlugins === showSystemPlugins ? prev : { ...prev, showSystemPlugins }
+      )
+    },
+    setSkipSideloadWarning(ctx, skipSideloadWarning: boolean) {
+      ctx.set((prev) =>
+        prev.skipSideloadWarning === skipSideloadWarning ? prev : { ...prev, skipSideloadWarning }
       )
     },
   },

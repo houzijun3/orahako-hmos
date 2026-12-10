@@ -36,6 +36,7 @@ class BundledNativeCompanionConfigTest {
                 "native.webview@1",
                 "native.haptics@1",
                 "native.motion@1",
+                "native.media-playback@1",
                 "native.secure-storage@1",
                 "native.geolocation@1",
                 "notifications.core@1",
@@ -71,23 +72,26 @@ class BundledNativeCompanionConfigTest {
         assertEquals(16, motion.config["minIntervalMs"])
         assertEquals(1000, motion.config["maxIntervalMs"])
 
-        val secureStorage = config.entries[5]
+        val mediaPlayback = config.entries[5]
+        assertEquals(emptyMap<String, Any?>(), mediaPlayback.config)
+
+        val secureStorage = config.entries[6]
         assertEquals("orahako_secure_storage", secureStorage.config["preferencesName"])
 
-        val geolocation = config.entries[6]
+        val geolocation = config.entries[7]
         assertEquals(15000, geolocation.config["timeoutMillis"])
         assertEquals(0, geolocation.config["maximumAgeMillis"])
 
-        val notifications = config.entries[7]
+        val notifications = config.entries[8]
         assertEquals(emptyMap<String, Any?>(), notifications.config)
 
-        val backgroundTasks = config.entries[8]
+        val backgroundTasks = config.entries[9]
         assertEquals(15, backgroundTasks.config["minimumIntervalMinutes"])
         assertEquals(60, backgroundTasks.config["defaultIntervalMinutes"])
         assertEquals("orahako_bg_task", backgroundTasks.config["workNamePrefix"])
         assertEquals("orahako_bg_task", backgroundTasks.config["tagPrefix"])
 
-        val reminders = config.entries[9]
+        val reminders = config.entries[10]
         assertEquals(emptyMap<String, Any?>(), reminders.config)
     }
 }

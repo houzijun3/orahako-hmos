@@ -60,6 +60,18 @@ class ClassReminderService : Service() {
                 text(alarm, "location").ifEmpty { text(alarm, "classroom") }
             }
 
+        internal fun resolveDeepLink(context: Context, alarm: JSONObject): android.net.Uri {
+            val rawDeepLink = text(alarm, "deepLink")
+            if (rawDeepLink.isNotEmpty()) {
+                runCatching { android.net.Uri.parse(rawDeepLink) }.getOrNull()?.let { return it }
+            }
+            val route = text(alarm, "deepLinkRoute")
+            if (route.isNotEmpty()) {
+                return me.uwen.orahako.nativebridge.NativeHostApp.deepLink(context, route)
+            }
+            return scheduleDeepLink(context)
+        }
+
         internal fun nextClass(context: Context, currentId: String, endedAt: Long): JSONObject? =
             ClassLiveUpdate.findNextClass(context, currentId, endedAt)
 
@@ -164,26 +176,28 @@ class ClassReminderService : Service() {
             val start = startAt(alarm)
             val expiry = expiryAt(alarm)
             val end = alarm.optLong("endAt")
-            val category = text(alarm, "category", "course")
-            val fallbackTitle = context.getString(
-                if (category == "event") R.string.notify_fallback_alarm_event
-                else R.string.notify_fallback_alarm_course
-            )
+            val labelsJson = alarm.optJSONObject("labels")?.toString()
+            val labels = AlarmLabels.fromJson(labelsJson)
+            val fallbackTitle = labels.fallbackTitle
+                ?: context.getString(R.string.notify_fallback_alarm_schedule)
             val displayTitle = title(alarm, fallbackTitle)
             val displayLocation = location(alarm)
+            val deepLinkUri = resolveDeepLink(context, alarm)
             val livePosted = ClassAlarmManager.supportsLiveUpdate(context, alarm) &&
                 ClassLiveUpdate.post(
                     context, id,
                     displayTitle,
                     displayLocation, text(alarm, "startTime"), start,
                     alarm.optInt("remindMinutes", 15), alarm.optInt("conflictCount", 1), end,
-                    category,
+                    labelsJson = labelsJson,
+                    deepLink = deepLinkUri.toString(),
                 )
             if (livePosted) {
                 ClassReminderService.start(context, alarm)
             } else {
                 if (!claimReminderDelivery(context, id, start, expiry)) return false
                 val explicitBody = text(alarm, "body")
+                val remindMinutes = alarm.optInt("remindMinutes", 15)
                 val content = if (explicitBody.isNotEmpty()) {
                     explicitBody
                 } else {
@@ -193,18 +207,14 @@ class ClassReminderService : Service() {
                         if (displayLocation.isNotEmpty()) add(displayLocation)
                     }
                     if (parts.isNotEmpty()) parts.joinToString(" · ")
-                    else context.getString(
-                        if (category == "event") R.string.event_alarm_text else R.string.class_alarm_text,
-                        alarm.optInt("remindMinutes", 15),
-                    )
+                    else labels.alarmText?.let { formatLabelTemplate(it, minutes = remindMinutes) }
+                        ?: context.getString(R.string.schedule_alarm_text, remindMinutes)
                 }
                 val channelId = text(alarm, "channelId", ClassReminderNotifications.REMINDER_CHANNEL_ID)
-                val deepLink = text(alarm, "deepLink").takeIf { it.isNotEmpty() }
-                    ?.let { runCatching { android.net.Uri.parse(it) }.getOrNull() }
                 val notification = ClassReminderNotifications.builder(
                     context = context,
                     channelId = channelId,
-                    deepLink = deepLink,
+                    deepLink = deepLinkUri,
                 )
                     .setContentTitle(displayTitle)
                     .setContentText(content)
@@ -320,18 +330,19 @@ class ClassReminderService : Service() {
         // Store before launch so an immediately due timer cannot finish before registration.
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val category = text(alarm, "category", "course")
-                val fallbackTitle = getString(
-                    if (category == "event") R.string.notify_fallback_alarm_event
-                    else R.string.notify_fallback_alarm_course
-                )
+                val labelsJson = alarm.optJSONObject("labels")?.toString()
+                val labels = AlarmLabels.fromJson(labelsJson)
+                val fallbackTitle = labels.fallbackTitle
+                    ?: getString(R.string.notify_fallback_alarm_schedule)
                 val displayTitle = title(alarm, fallbackTitle)
                 val displayLocation = location(alarm)
+                val deepLink = resolveDeepLink(this@ClassReminderService, alarm).toString()
                 val extras = ClassLiveUpdate.buildExtras(
                     displayTitle,
                     displayLocation, start, end,
                     alarm.optInt("remindMinutes", 15), alarm.optInt("conflictCount", 1),
-                    category,
+                    labelsJson = labelsJson,
+                    deepLink = deepLink,
                 )
                 // Start refreshing the first upcoming class as well as live handoffs.
                 if (live && System.currentTimeMillis() < start) {
@@ -340,7 +351,8 @@ class ClassReminderService : Service() {
                         displayTitle,
                         displayLocation, text(alarm, "startTime"), start,
                         alarm.optInt("remindMinutes", 15), alarm.optInt("conflictCount", 1), end,
-                        category,
+                        labelsJson = labelsJson,
+                        deepLink = deepLink,
                     )
                 }
                 while (System.currentTimeMillis() < start) {
@@ -359,7 +371,8 @@ class ClassReminderService : Service() {
                         displayTitle,
                         displayLocation, text(alarm, "startTime"), start,
                         alarm.optInt("remindMinutes", 15), alarm.optInt("conflictCount", 1), end,
-                        category,
+                        labelsJson = labelsJson,
+                        deepLink = deepLink,
                     )
                 }
                 if (!live) return@launch

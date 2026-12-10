@@ -67,7 +67,11 @@ internal object ClassReminderNotifications {
     ): NotificationCompat.Builder {
         ensureChannels(context)
         val contentIntent = if (deepLink != null) {
-            NativeHostApp.activityPendingIntent(context, deepLink = deepLink)
+            NativeHostApp.activityPendingIntent(
+                context,
+                requestCode = deepLink.toString().hashCode(),
+                deepLink = deepLink,
+            )
         } else {
             openScheduleIntent(context)
         }

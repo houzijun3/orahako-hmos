@@ -4,6 +4,7 @@ import {
   ChevronUp,
   ExternalLink,
   Globe,
+  MessageSquare,
   Package,
   Power,
   Puzzle,
@@ -12,19 +13,24 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react"
 import semver from "semver"
 import { toast } from "sonner"
 import {
   listCompatibleReleases,
   loadCachedPluginMarket,
+  loadCachedPluginMarketStats,
   loadPluginMarket,
+  loadPluginMarketStats,
   type DerivedComponentProps,
   type InstalledPluginSummary,
   type MarketplacePlugin,
+  type MarketplacePluginStats,
   type MarketplaceRelease,
   type ObservableSource,
+  type PluginDetailFooterSlotOwner,
   type PluginFormFactor,
+  type PluginLocale,
   type PluginHostPreferenceSnapshot,
   type PluginManagerState,
   type PluginManifest,
@@ -45,6 +51,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   GroupedList,
+  markdownComponents,
   SettingsSection,
   Skeleton,
   Spinner,
@@ -53,7 +60,9 @@ import {
 import { pluginCategory, resolveCategoryIconName, resolvePluginCategories } from "./categories"
 import type { PluginManagerActivitySnapshot } from "./controller"
 import type { PluginsDictionary } from "./dictionary"
+import { formatDownloadCount } from "./market-helpers"
 import { PluginIcon } from "./market-section"
+import { loadPluginReadme, resolveSafeMarkdownUrl, type ReadmeLoadResult } from "./readme"
 import {
   confirmExclusiveFormFactor,
   exclusiveFormFactor,
@@ -61,6 +70,7 @@ import {
   renderPluginAppearanceAction,
   WithdrawnNotice,
 } from "./shared"
+import type { PLUGIN_DETAIL_PAGE_CHILDREN } from "./slots-declare"
 
 export interface PluginDetailPageInject {
   readonly enablePlugin: (id: string) => Promise<void>
@@ -102,12 +112,13 @@ export interface PluginDetailPageInject {
 export type PluginDetailPageProps = DerivedComponentProps<
   Record<string, never>,
   PluginsDictionary,
-  undefined,
+  typeof PLUGIN_DETAIL_PAGE_CHILDREN,
   undefined,
   PluginDetailPageInject
 >
 
 const DEFAULT_VISIBLE_VERSIONS = 3
+const LazyMarkdown = lazy(() => import("react-markdown"))
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -131,8 +142,10 @@ export interface PluginDetailContentProps {
   readonly pluginId: string
   readonly inDialog?: boolean
   readonly market?: PluginMarketResult
+  readonly marketStats?: Readonly<Record<string, MarketplacePluginStats>>
   readonly marketUrl?: string
   readonly t: TranslateFn
+  readonly locale: PluginLocale
   readonly states: readonly PluginManagerState[]
   readonly packages: readonly InstalledPluginSummary[]
   readonly installing: readonly string[]
@@ -162,6 +175,7 @@ export interface PluginDetailContentProps {
   readonly onUninstalled?: (pluginId: string) => void
   readonly openPluginDetail: (id: string) => void
   readonly navigateBack: () => void
+  readonly renderDetailFooter?: (owner: PluginDetailFooterSlotOwner) => ReactNode
 }
 
 export function PluginDetailContent(props: PluginDetailContentProps) {
@@ -169,8 +183,10 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     pluginId,
     inDialog = false,
     market: initialMarket,
+    marketStats: initialMarketStats,
     marketUrl,
     t,
+    locale,
     states,
     packages,
     installing,
@@ -191,12 +207,19 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     onUninstalled,
     openPluginDetail,
     navigateBack,
+    renderDetailFooter,
   } = props
 
   const [fetchedMarket, setFetchedMarket] = useState<PluginMarketResult | undefined>(() =>
     !initialMarket && marketUrl ? loadCachedPluginMarket(marketUrl) : undefined
   )
+  const [fetchedStats, setFetchedStats] = useState<
+    Readonly<Record<string, MarketplacePluginStats>> | undefined
+  >(() =>
+    !initialMarketStats && marketUrl ? loadCachedPluginMarketStats(marketUrl)?.plugins : undefined
+  )
   const market = initialMarket ?? fetchedMarket
+  const marketStats = initialMarketStats ?? fetchedStats
   const [loadingMarket, setLoadingMarket] = useState(() => Boolean(marketUrl && !market))
   const [pendingRelease, setPendingRelease] = useState<{
     plugin: MarketplacePlugin
@@ -233,6 +256,17 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     }
   }, [initialMarket, marketUrl])
 
+  useEffect(() => {
+    if (initialMarketStats || !marketUrl) return
+    let cancelled = false
+    void loadPluginMarketStats(marketUrl).then((statsIndex) => {
+      if (!cancelled && statsIndex) setFetchedStats(statsIndex.plugins)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [initialMarketStats, marketUrl])
+
   const stateEntry = states.find((entry) => entry.manifest.id === pluginId)
   const packageEntry = packages.find((entry) => entry.manifest.id === pluginId)
   const installedManifest = stateEntry?.manifest ?? packageEntry?.manifest
@@ -257,6 +291,71 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
   const displayDescription = marketPlugin?.summary ?? installedManifest?.description
   const displayAuthor = marketPlugin?.author ?? installedManifest?.author
   const displayHomepage = marketPlugin?.homepage ?? installedManifest?.homepage
+  const repositorySlug = marketPlugin?.repository
+  const displaySourceUrl =
+    displayHomepage ?? (repositorySlug ? `https://github.com/${repositorySlug}` : undefined)
+  const issuesUrl = repositorySlug ? `https://github.com/${repositorySlug}/issues` : undefined
+
+  const [readmeResult, setReadmeResult] = useState<ReadmeLoadResult | null>(null)
+
+  useEffect(() => {
+    if (!displayHomepage && !repositorySlug) {
+      setReadmeResult(null)
+      return
+    }
+    let cancelled = false
+    setReadmeResult(null)
+    void loadPluginReadme({
+      homepage: displayHomepage,
+      repository: repositorySlug,
+    })
+      .then((result) => {
+        if (!cancelled) setReadmeResult(result)
+      })
+      .catch(() => {
+        if (!cancelled) setReadmeResult(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pluginId, displayHomepage, repositorySlug])
+
+  const detailMarkdownComponents = useMemo(() => {
+    if (!readmeResult) return markdownComponents
+    return {
+      ...markdownComponents,
+      a: ({ children, href }: { children?: ReactNode; href?: string }) => {
+        const safeHref = resolveSafeMarkdownUrl(href, readmeResult.linkBaseUrl, "link")
+        if (!safeHref) return <span className="text-foreground">{children}</span>
+        return (
+          <a
+            href={safeHref}
+            className="wrap-anywhere text-primary underline underline-offset-2"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {children}
+          </a>
+        )
+      },
+      img: ({ src, alt }: { src?: string | Blob; alt?: string }) => {
+        const safeSrc =
+          typeof src === "string"
+            ? resolveSafeMarkdownUrl(src, readmeResult.assetBaseUrl, "image")
+            : undefined
+        if (!safeSrc) return null
+        return (
+          // eslint-disable-next-line @next/next/no-img-element -- external README images cannot use next/image
+          <img
+            src={safeSrc}
+            alt={alt ?? ""}
+            loading="lazy"
+            className="my-2 max-h-72 max-w-full rounded-xl border border-border/50 object-contain"
+          />
+        )
+      },
+    }
+  }, [readmeResult])
   const displayHosts =
     installedManifest?.hosts && installedManifest.hosts.length > 0
       ? installedManifest.hosts
@@ -536,11 +635,24 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
             {t(isEnabled ? "disable" : "enable")}
           </Button>
         )}
-        {displayHomepage && (
+        {displaySourceUrl && (
           <Button asChild size="sm" variant="outline">
-            <a href={displayHomepage} target="_blank" rel="noreferrer">
+            <a href={displaySourceUrl} target="_blank" rel="noreferrer">
               <ExternalLink data-icon="inline-start" className="size-3.5" />
               {t("detailSource")}
+            </a>
+          </Button>
+        )}
+        {issuesUrl && (
+          <Button asChild size="sm" variant="outline">
+            <a
+              href={issuesUrl}
+              target="_blank"
+              rel="noreferrer"
+              data-plugin-detail-issues={repositorySlug}
+            >
+              <MessageSquare data-icon="inline-start" className="size-3.5" />
+              {t("detailReportIssue")}
             </a>
           </Button>
         )}
@@ -563,6 +675,21 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
   return (
     <div className={inDialog ? "flex flex-col gap-5" : "flex flex-col gap-6"}>
       {summaryContent}
+
+      {readmeResult && (
+        <SettingsSection title={t("detailSectionReadme")}>
+          <div
+            data-detail-readme=""
+            className="space-y-2 overflow-hidden rounded-2xl bg-card px-4 py-3.5 text-sm"
+          >
+            <Suspense fallback={null}>
+              <LazyMarkdown components={detailMarkdownComponents}>
+                {readmeResult.markdown}
+              </LazyMarkdown>
+            </Suspense>
+          </div>
+        </SettingsSection>
+      )}
 
       {(displayHosts.length > 0 || displayCustomHosts) && (
         <SettingsSection title={t("detailSectionHosts")}>
@@ -737,6 +864,22 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
               <span className="font-mono text-xs text-foreground">{displayAuthor}</span>
             </div>
           )}
+          {(marketStats?.[pluginId]?.downloadsTotal ?? 0) > 0 && (
+            <div
+              data-detail-downloads={pluginId}
+              className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+            >
+              <span className="text-muted-foreground">{t("detailDownloads")}</span>
+              <span className="font-mono text-xs text-foreground">
+                {formatDownloadCount(marketStats![pluginId]!.downloadsTotal, locale)}
+                {marketStats![pluginId]!.downloads7d > 0
+                  ? ` · ${t("detailDownloads7d", {
+                      count: formatDownloadCount(marketStats![pluginId]!.downloads7d, locale),
+                    })}`
+                  : ""}
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
             <span className="text-muted-foreground">{t("detailPluginId")}</span>
             <span className="font-mono text-xs text-foreground">{pluginId}</span>
@@ -781,6 +924,16 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
         </GroupedList>
       </SettingsSection>
 
+      {renderDetailFooter?.({
+        pluginId,
+        marketPlugin,
+        stats: marketStats?.[pluginId],
+        installedVersion,
+        isInstalled,
+        isEnabled,
+        inDialog,
+      })}
+
       <InstallConfirmDialog
         pending={
           pendingRelease
@@ -803,6 +956,8 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
 export const PluginDetailPage: SlotComponent<PluginDetailPageProps> = (props) => {
   const {
     t,
+    locale,
+    renderSlot,
     enablePlugin,
     disablePlugin,
     isProtected,
@@ -885,6 +1040,7 @@ export const PluginDetailPage: SlotComponent<PluginDetailPageProps> = (props) =>
       pluginId={pluginId}
       marketUrl={marketUrl}
       t={t}
+      locale={locale}
       states={states}
       packages={packages}
       installing={installing}
@@ -905,6 +1061,7 @@ export const PluginDetailPage: SlotComponent<PluginDetailPageProps> = (props) =>
       onUninstalled={clearSessionInstalled}
       openPluginDetail={openPluginDetail}
       navigateBack={navigateBack}
+      renderDetailFooter={(owner) => renderSlot("plugins.detail.footer", owner)}
     />
   )
 }

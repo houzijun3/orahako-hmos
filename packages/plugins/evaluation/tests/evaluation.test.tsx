@@ -44,13 +44,18 @@ import { evaluationDictionary } from "../src/dictionary"
 import {
   autoFillMaxScore,
   formatAnswerPreview,
+  getNearestEvaluationDeadline,
   getTaskStatus,
   getTeacherRelationId,
   isEvaluationTaskActive,
   resolvePreviewKeyLabel,
   validateAnswers,
 } from "../src/helpers"
-import { EVALUATION_SUMMARY_WIDGET_ID, PENDING_EVALUATIONS_WIDGET_ID } from "../src/widgets"
+import {
+  EVALUATION_SUMMARY_WIDGET_ID,
+  PENDING_EVALUATIONS_WIDGET_ID,
+  PendingEvaluationsWidget,
+} from "../src/widgets"
 
 vi.mock("@orahako/ui-primitives", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -1000,5 +1005,102 @@ describe("@orahako/plugin-evaluation", () => {
     activeUnmount = undefined
     await dom.unmount()
     runtime.dispose()
+  })
+
+  it("highlights approaching evaluation deadlines in PendingEvaluationsWidget", () => {
+    const now = Date.parse("2026-12-09T12:00:00Z")
+    const tasks: EvaluationTask[] = [
+      {
+        wid: "w-later",
+        sequence: 1,
+        status: "active",
+        endAt: "2026-12-20T12:00:00Z",
+      },
+      {
+        wid: "w-critical",
+        sequence: 2,
+        status: "active",
+        endTimestamp: now + 5 * 60 * 60 * 1000,
+      },
+    ]
+
+    const critical = getNearestEvaluationDeadline(tasks, now)
+    expect(critical?.task.wid).toBe("w-critical")
+    expect(critical?.urgency).toBe("critical")
+
+    const soon = getNearestEvaluationDeadline(
+      [{ wid: "w-soon", sequence: 1, status: "active", endTimestamp: now + 36 * 60 * 60 * 1000 }],
+      now
+    )
+    expect(soon?.urgency).toBe("soon")
+
+    const normal = getNearestEvaluationDeadline(
+      [{ wid: "w-normal", sequence: 1, status: "active", endTimestamp: now + 5 * 86_400_000 }],
+      now
+    )
+    expect(normal?.urgency).toBe("normal")
+
+    const zh = createTranslator(evaluationDictionary, () => "zh")
+    const renderWidget = PendingEvaluationsWidget as unknown as (props: unknown) => ReactNode
+
+    const criticalHtml = renderToStaticMarkup(
+      renderWidget({
+        owner: EVALUATION_PLUGIN_ID,
+        locale: "zh",
+        t: zh,
+        evaluationHref: "/?route=evaluation",
+        openEvaluation: vi.fn(),
+        useTasks: () => ({
+          status: "success",
+          data: [
+            {
+              wid: "w-live-critical",
+              sequence: 1,
+              status: "active",
+              endTimestamp: Date.now() + 5 * 60 * 60 * 1000,
+            },
+          ],
+          error: null,
+          isLoading: false,
+          isRefreshing: false,
+          isStale: false,
+          updatedAt: Date.now(),
+          refresh: async () => undefined,
+        }),
+      })
+    )
+    expect(criticalHtml).toContain('data-evaluation-urgency="critical"')
+    expect(criticalHtml).toContain("即将截止")
+    expect(criticalHtml).toContain("小时截止")
+
+    const normalHtml = renderToStaticMarkup(
+      renderWidget({
+        owner: EVALUATION_PLUGIN_ID,
+        locale: "zh",
+        t: zh,
+        evaluationHref: "/?route=evaluation",
+        openEvaluation: vi.fn(),
+        useTasks: () => ({
+          status: "success",
+          data: [
+            {
+              wid: "w-live-normal",
+              sequence: 1,
+              status: "active",
+              endAt: "2099-01-15T12:00:00",
+            },
+          ],
+          error: null,
+          isLoading: false,
+          isRefreshing: false,
+          isStale: false,
+          updatedAt: Date.now(),
+          refresh: async () => undefined,
+        }),
+      })
+    )
+    expect(normalHtml).toContain('data-evaluation-urgency="normal"')
+    expect(normalHtml).not.toContain("即将截止")
+    expect(normalHtml).toContain("2099-01-15 截止")
   })
 })

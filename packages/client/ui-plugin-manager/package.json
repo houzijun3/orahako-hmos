@@ -12,6 +12,7 @@
     "@orahako/sdk": "workspace:*",
     "@orahako/ui-primitives": "workspace:*",
     "lucide-react": "^1.87.0",
+    "react-markdown": "^10.1.0",
     "semver": "^7.8.2",
     "sonner": "^2.0.8"
   },

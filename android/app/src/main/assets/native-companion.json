@@ -37,6 +37,10 @@
       }
     },
     {
+      "id": "native.media-playback@1",
+      "config": {}
+    },
+    {
       "id": "native.secure-storage@1",
       "config": {
         "preferencesName": "orahako_secure_storage"

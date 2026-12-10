@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react"
-import { ChevronRight, ClipboardCheck } from "lucide-react"
+import { ChevronRight, ClipboardCheck, Clock } from "lucide-react"
 import {
   isProviderError,
   ProviderErrorCode,
@@ -15,13 +15,19 @@ import type {
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
+  cn,
   SectionCard,
   Skeleton,
   useIsMobile,
 } from "@orahako/ui-primitives"
 import type { EvaluationDictionary } from "./dictionary"
-import { isEvaluationTaskActive } from "./helpers"
+import {
+  getNearestEvaluationDeadline,
+  isEvaluationTaskActive,
+  type EvaluationDeadlineSummary,
+} from "./helpers"
 
 export const PENDING_EVALUATIONS_WIDGET_ID = "pending-evaluations"
 export const EVALUATION_SUMMARY_WIDGET_ID = "evaluation-summary"
@@ -129,6 +135,26 @@ function handleSpaClick(event: MouseEvent<HTMLAnchorElement>, navigate: () => vo
   navigate()
 }
 
+function formatDeadlineRemaining(
+  deadline: EvaluationDeadlineSummary,
+  t: Translator<EvaluationDictionary>
+): string {
+  const { remainingMs } = deadline
+  if (remainingMs < 60 * 60 * 1000) {
+    return t("widget.deadlineMinutes", {
+      count: Math.max(1, Math.ceil(remainingMs / (60 * 1000))),
+    })
+  }
+  if (remainingMs < 24 * 60 * 60 * 1000) {
+    return t("widget.deadlineHours", {
+      count: Math.max(1, Math.floor(remainingMs / (60 * 60 * 1000))),
+    })
+  }
+  return t("widget.deadlineDays", {
+    count: Math.max(1, Math.floor(remainingMs / (24 * 60 * 60 * 1000))),
+  })
+}
+
 export const PendingEvaluationsWidget: SlotComponent<PendingEvaluationsWidgetProps> = (props) => {
   const { t } = props
   const query = props.useTasks()
@@ -138,21 +164,80 @@ export const PendingEvaluationsWidget: SlotComponent<PendingEvaluationsWidgetPro
     return null
   }
 
+  const deadline = getNearestEvaluationDeadline(activeTasks)
+  const isCritical = deadline?.urgency === "critical"
+  const isUrgent = deadline !== null && deadline.urgency !== "normal"
+  const deadlineLabel = deadline
+    ? deadline.urgency === "normal"
+      ? t("widget.deadlineDate", {
+          date:
+            deadline.task.endAt?.slice(0, 10) ??
+            deadline.task.endTime?.slice(0, 10) ??
+            new Date(deadline.endTimestamp).toISOString().slice(0, 10),
+        })
+      : formatDeadlineRemaining(deadline, t)
+    : null
+
   return (
     <SectionCard
       data-overview-wide=""
+      data-evaluation-urgency={deadline?.urgency ?? "none"}
       title={t("widget.cardTitle")}
-      icon={<ClipboardCheck className="size-4 text-primary" />}
+      icon={
+        isCritical ? (
+          <Clock className="size-4 text-destructive" />
+        ) : (
+          <ClipboardCheck
+            className={cn(
+              "size-4",
+              isUrgent ? "text-amber-600 dark:text-amber-400" : "text-primary"
+            )}
+          />
+        )
+      }
+      action={
+        isUrgent ? (
+          <Badge
+            variant="secondary"
+            data-evaluation-deadline-badge=""
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
+              isCritical
+                ? "bg-destructive/12 text-destructive"
+                : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+            )}
+          >
+            {t("widget.dueSoonBadge")}
+          </Badge>
+        ) : undefined
+      }
     >
       <WidgetQueryState query={query} t={t}>
         <a
           href={props.evaluationHref}
           data-evaluation-widget-link=""
           onClick={(event) => handleSpaClick(event, props.openEvaluation)}
-          className="flex items-center gap-3 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          className="group flex items-center gap-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="flex-1 text-sm">
-            {t("widget.pendingEvaluation", { count: activeTasks.length })}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm font-medium text-foreground group-hover:underline">
+              {t("widget.pendingEvaluation", { count: activeTasks.length })}
+            </span>
+            {deadlineLabel && (
+              <span
+                data-evaluation-deadline-text=""
+                className={cn(
+                  "text-xs tabular-nums",
+                  isCritical
+                    ? "font-medium text-destructive"
+                    : isUrgent
+                      ? "font-medium text-amber-700 dark:text-amber-300"
+                      : "text-muted-foreground"
+                )}
+              >
+                {deadlineLabel}
+              </span>
+            )}
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
         </a>

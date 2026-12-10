@@ -956,6 +956,8 @@ describe("@orahako/plugin-exams export discipline, widget sync/clear & runtime i
           location: "东区 205",
           date: "2026-12-22",
           time: { startMinute: 540, endMinute: 660 },
+          remindable: true,
+          route: "exams",
         }),
       ])
     })

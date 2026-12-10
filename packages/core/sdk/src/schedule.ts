@@ -42,6 +42,8 @@ export interface ScheduleEntry {
   readonly time?: ScheduleTimeRange
   /** Whether this entry should participate in reminders. */
   readonly remindable?: boolean
+  /** Optional semantic route name associated with this entry (e.g. "exams"). */
+  readonly route?: string
   /** Arbitrary structured metadata owned by the contributing source plugin. */
   readonly metadata?: Readonly<Record<string, unknown>>
 }

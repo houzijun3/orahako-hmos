@@ -155,4 +155,43 @@ class ScheduleWidgetRendererTest {
             ScheduleWidgetRenderer.coursesForDate(items, monday, null).map { it.name },
         )
     }
+
+    @Test
+    fun datedExamsMergeChronologicallyAndSurviveMissingAnchor() {
+        val monday = day(2026, 9, 7)
+        val anchor = ScheduleWidgetRenderer.WidgetWeekInfo(1, 1, null, "2026-09-07", true, 16)
+        val items = listOf(
+            ScheduleWidgetRenderer.WidgetCourse(
+                name = "下午高数",
+                classroom = "A101",
+                weekDay = 1,
+                startSection = 5,
+                endSection = 6,
+                startTime = "14:00",
+                endTime = "15:40",
+                weeks = listOf(1),
+            ),
+            ScheduleWidgetRenderer.WidgetCourse(
+                name = "【考试】大学英语",
+                classroom = "东区 B201 · 座位 32",
+                weekDay = 1,
+                startSection = 0,
+                endSection = 0,
+                startTime = "09:00",
+                endTime = "11:00",
+                weeks = emptyList(),
+                date = "2026-09-07",
+                category = "exam",
+            ),
+        )
+
+        assertEquals(
+            listOf("【考试】大学英语", "下午高数"),
+            ScheduleWidgetRenderer.coursesForDate(items, monday, anchor).map { it.name },
+        )
+        assertEquals(
+            listOf("【考试】大学英语"),
+            ScheduleWidgetRenderer.coursesForDate(items, monday, null).map { it.name },
+        )
+    }
 }

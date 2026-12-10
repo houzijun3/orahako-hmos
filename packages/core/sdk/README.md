@@ -203,11 +203,26 @@ apply(ctx) {
 }
 ```
 
-`ShellSpec.declareChildren` defaults to `true`; in that mode the shell owns its
-children and a duplicate declaration throws. With `false`, the runtime only
-verifies that each declared child slot already exists with the requested kind.
-Pages and settings categories continue to declare their own children and still
-reject duplicates.
+`ShellSpec.declareChildren` and `PageSpec.declareChildren` default to `true`; in that mode the
+contribution owns its children and a duplicate declaration throws. With `false`, the runtime only
+verifies that each declared child slot already exists with the requested kind (useful when multiple
+shells coexist or when two pages of the same plugin share a declared child slot). Settings
+categories continue to declare their own children and still reject duplicates.
+
+## Plugin marketplace extension slots
+
+The built-in plugin manager declares three public slots so external plugins can customize the
+marketplace browsing view and plugin detail screen without modifying host code:
+
+- `plugins.market.toolbar` (`kind: "list"`, owner `PluginMarketToolbarSlotOwner`) — renders extra
+  controls (such as a custom view toggle) alongside the category toolbar filters.
+- `plugins.market.view` (`kind: "chain"`, owner `PluginMarketViewSlotOwner`) — wraps the category
+  results list (`props.children`), enabling split-pane visualizations (such as a node/contour map),
+  banners, or full custom views while falling back cleanly to the default list. Mark interactive
+  canvases with `data-swipe-ignore=""` so mobile category swipes do not hijack pointer drags.
+- `plugins.detail.footer` (`kind: "list"`, owner `PluginDetailFooterSlotOwner`) — renders at the
+  bottom of plugin detail views (both the desktop dialog and mobile detail page), suitable for
+  community-hosted comments, ratings, or extra metadata cards.
 
 Shell and page contributions carry a monotonically increasing `generation`.
 Error boundaries use it as their key/reset key, so a plugin that re-registers a
@@ -266,6 +281,34 @@ top-bar activity strip via `ctx.http.activity`. Request and response middleware 
 serially around transport, with the effective request supplied to response handlers.
 Return a replacement value, or `undefined` to preserve the current value.
 
+For multi-hop redirect flows that need an in-memory cookie jar, use
+`SimpleCookieJar` and `fetchWithCookieJar(ctx.http, jar, request)` from
+`@orahako/sdk` (or `ctx.session.createCookieJar()` / `ctx.session.fetchWithJar()`
+when `session` is injected) instead of hand-rolling manual `redirect: "manual"`
+loops.
+
+Campus plugins that authenticate against third-party school services via CAS should
+use the active provider's `cas` slice (`provider.slices.cas?.acquireServiceTicket(serviceUrl)`)
+rather than reading or parsing raw CAS TGC cookies out of
+`ctx.session.getSnapshot().credential`. Combine it with `handoffCasServiceTicket`
+or `fetchWithCasRedirectGuard` from `@orahako/academic-sdk` (bundled by
+`orahako pack`) to enforce origin/path allowlists while following ticket handoff
+redirects into a target `CookieJar`:
+
+```ts
+import { handoffCasServiceTicket } from "@orahako/academic-sdk"
+
+const provider = ctx.provider.getActive()
+const cas = provider.slices.cas
+if (cas) {
+  const jar = ctx.session.createCookieJar()
+  await handoffCasServiceTicket(cas, ctx.session, jar, {
+    serviceUrl: "https://service.example.edu.cn/app/",
+    allowlist: { origins: ["https://service.example.edu.cn"] },
+  })
+}
+```
+
 Use `ctx.native.capabilities` to discover (`list`, `has`), acquire and invoke
 versioned capabilities. `acquire` returns a release function. Handle missing Web
 capabilities and device permission failures; a ZIP cannot add Android code,
@@ -319,6 +362,28 @@ if (caps?.hasGameRotationVector) {
 `native.motion@1` so plugins can cleanly hide or degrade motion-driven effects.
 Declare `"native.motion@1"` in `manifest.nativeCapabilities` only when a plugin
 strictly requires Android motion hardware.
+
+Android hosts also expose `native.media-playback@1` for native background audio
+streaming (`MediaPlayer`), audio focus & becoming-noisy handling, `MediaSession`
+lock-screen/Bluetooth controls, and `Notification.MediaStyle` foreground
+playback notifications. Inject `mediaPlayback` (`optionalInject: ["mediaPlayback"]`
+when Web fallback is supported) and call `ctx.mediaPlayback.createSession()` to
+obtain an isolated session handle. Call `session.setTrack({ url, ... })` to claim
+playback ownership, subscribe to `onAction` / `onInterrupted`, and call
+`session.dispose()` in `ctx.effect` on teardown. For Android 13+ notification
+visibility or strict OEM background limits, pair with
+`ctx.native.requestNotificationPermission()` and
+`ctx.native.requestBatteryOptimizationExemption()`.
+
+`setTrack()` and `setMetadata()` also accept a string map `extras` (for example
+`extras.lyricInfo`), which the Android host forwards verbatim to standard
+`MediaMetadata` string extras on the active `MediaSession` (standard
+`android.media.metadata.*` keys are rejected). Whether lock-screen or status-bar
+lyrics are rendered depends on the device's OEM media pipeline or external
+consumers that read standard `MediaMetadata`; the host intentionally stays on
+standard Android `MediaSession` / `Notification.MediaStyle` APIs and does not
+integrate vendor-private or Root/LSPosed-specific lyric channels (such as Flyme
+ticker flags, third-party manifest meta-data, or SuperLyric Binder SDKs).
 
 ## External module boundary and packing
 

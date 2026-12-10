@@ -1,5 +1,5 @@
 import { loadPlatformAppAdapter } from "@orahako/sdk"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   AlarmClock,
   ArrowRight,
@@ -13,11 +13,31 @@ import {
   Lock,
   Palette,
   Puzzle,
+  ShieldAlert,
   Store,
+  Upload,
 } from "lucide-react"
 import type { SessionSnapshot } from "@orahako/academic-sdk"
-import type { DerivedComponentProps, ObservableSource, SlotComponent } from "@orahako/sdk"
-import { Badge, Button, cn, Spinner, Switch } from "@orahako/ui-primitives"
+import type {
+  DerivedComponentProps,
+  ObservableSource,
+  PluginManifest,
+  SlotComponent,
+} from "@orahako/sdk"
+import {
+  Badge,
+  Button,
+  Checkbox,
+  cn,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+  Switch,
+} from "@orahako/ui-primitives"
 import "./slots"
 import type { OnboardingDictionary, OnboardingStoreInstance } from "./store"
 
@@ -407,6 +427,12 @@ export interface OnboardingSchoolChoice {
   readonly nameEn?: string
   readonly bundleId?: string
   readonly builtin?: boolean
+  readonly local?: boolean
+}
+
+export interface OnboardingImportPluginResult {
+  readonly manifest: PluginManifest
+  readonly addedSchoolIds: readonly string[]
 }
 
 export interface OnboardingWizardInject {
@@ -428,6 +454,8 @@ export interface OnboardingWizardInject {
   readonly isNative: () => boolean
   readonly hasNativeNotifications?: () => boolean
   readonly hasProvider: (schoolId: string) => boolean
+  readonly canImportPlugin?: () => boolean
+  readonly importCustomPlugin?: (file: Blob) => Promise<OnboardingImportPluginResult>
   readonly activateSchoolChoice: (school: OnboardingSchoolChoice) => Promise<void>
   readonly checkNotificationPermission?: () => Promise<boolean>
   readonly checkExactAlarmPermission?: () => Promise<boolean>
@@ -457,6 +485,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
 
   const completed = useStore((state) => state.completed)
   const storedSchoolId = useStore((state) => state.selectedSchoolId)
+  const skipSideloadWarning = useStore((state) => state.skipSideloadWarning)
 
   const [step, setStep] = useState<"welcome" | "agreement" | "market" | "school" | "permissions">(
     "welcome"
@@ -466,11 +495,19 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     () => storedSchoolId ?? schools[0]?.id ?? ""
   )
   const [installing, setInstalling] = useState(false)
+  const [importingPlugin, setImportingPlugin] = useState(false)
+  const [importFeedback, setImportFeedback] = useState<{
+    readonly kind: "success" | "error"
+    readonly message: string
+  } | null>(null)
+  const [sideloadDialogOpen, setSideloadDialogOpen] = useState(false)
+  const [dontShowSideloadAgain, setDontShowSideloadAgain] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [error, setError] = useState(false)
   const [exitMode, setExitMode] = useState<"complete" | "dismiss" | "preview" | null>(null)
   const [permissionBusy, setPermissionBusy] = useState("")
   const [permissionResults, setPermissionResults] = useState<Record<string, boolean>>({})
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const exiting = exitMode !== null
 
   const {
@@ -503,6 +540,9 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     setExitMode(null)
     setError(false)
     setInstalling(false)
+    setImportingPlugin(false)
+    setImportFeedback(null)
+    setSideloadDialogOpen(false)
   }, [preview])
 
   const finish = useCallback(() => {
@@ -666,6 +706,56 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
       props.setMarketEnabled?.(enabled)
     }
     setStep("school")
+  }
+
+  const canImportPlugin = (props.canImportPlugin?.() ?? false) && Boolean(props.importCustomPlugin)
+
+  function handleImportPluginClick() {
+    if (preview || installing || importingPlugin || exiting || !canImportPlugin) return
+    if (skipSideloadWarning) {
+      fileInputRef.current?.click()
+      return
+    }
+    setDontShowSideloadAgain(false)
+    setSideloadDialogOpen(true)
+  }
+
+  function confirmSideloadWarning() {
+    if (dontShowSideloadAgain && !preview) {
+      actions.setSkipSideloadWarning(true)
+    }
+    setSideloadDialogOpen(false)
+    fileInputRef.current?.click()
+  }
+
+  async function handlePluginFileSelected(file: File | undefined) {
+    if (!file || !props.importCustomPlugin || preview) return
+    setImportingPlugin(true)
+    setImportFeedback(null)
+    setError(false)
+    try {
+      const result = await props.importCustomPlugin(file)
+      if (result.addedSchoolIds.length > 0) {
+        setSelectedSchoolId(result.addedSchoolIds[0])
+        setImportFeedback({
+          kind: "success",
+          message: t("importSuccessSchool", { name: result.manifest.name }),
+        })
+      } else {
+        setImportFeedback({
+          kind: "success",
+          message: t("importSuccessOther", { name: result.manifest.name }),
+        })
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message.trim() : ""
+      setImportFeedback({
+        kind: "error",
+        message: reason ? t("importFailed", { reason }) : t("importFailedGeneric"),
+      })
+    } finally {
+      setImportingPlugin(false)
+    }
   }
 
   async function selectSchoolAndContinue() {
@@ -1038,7 +1128,18 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
                           </span>
                         </span>
                         <span className="flex items-center gap-2">
-                          {isOnlineMissing && (
+                          {school.local && (
+                            <Badge
+                              variant="secondary"
+                              className={cn(
+                                "text-[10px]",
+                                isSelected && "bg-primary-foreground/20 text-primary-foreground"
+                              )}
+                            >
+                              {t("localImported")}
+                            </Badge>
+                          )}
+                          {!school.local && isOnlineMissing && (
                             <Badge
                               variant="secondary"
                               className={cn(
@@ -1098,26 +1199,91 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
                     {t("installFailed")}
                   </p>
                 )}
+                {importFeedback && (
+                  <p
+                    role={importFeedback.kind === "error" ? "alert" : "status"}
+                    data-onboarding-notice=""
+                    data-onboarding-import-feedback={importFeedback.kind}
+                    className={cn(
+                      "mt-4 rounded-xl px-3.5 py-2.5 text-xs leading-relaxed",
+                      importFeedback.kind === "error"
+                        ? "bg-destructive/10 text-destructive"
+                        : "bg-primary/10 text-foreground dark:bg-primary/14"
+                    )}
+                  >
+                    {importFeedback.message}
+                  </p>
+                )}
 
-                <Button
-                  variant="outline"
-                  className="mt-4 h-10 w-full rounded-xl border-dashed transition-transform active:scale-[0.99]"
-                  disabled={installing || schoolsLoading}
-                  onClick={() => retrySchoolDiscovery()}
-                >
-                  {schoolsLoading ? (
-                    <Spinner data-icon="inline-start" />
-                  ) : (
-                    <Globe data-icon="inline-start" className="size-4" />
-                  )}
-                  {t("moreSchools")}
-                </Button>
+                {canImportPlugin ? (
+                  <div className="mt-4 grid grid-cols-2 gap-2.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 w-full rounded-xl border-dashed px-3 text-xs transition-transform active:scale-[0.99] sm:text-sm"
+                      disabled={installing || importingPlugin || schoolsLoading}
+                      onClick={() => retrySchoolDiscovery()}
+                    >
+                      {schoolsLoading ? (
+                        <Spinner data-icon="inline-start" />
+                      ) : (
+                        <Globe data-icon="inline-start" className="size-4 shrink-0" />
+                      )}
+                      <span className="truncate">{t("moreSchools")}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      data-onboarding-import-plugin=""
+                      className="h-10 w-full rounded-xl border-dashed px-3 text-xs transition-transform active:scale-[0.99] sm:text-sm"
+                      disabled={preview || installing || importingPlugin || exiting}
+                      onClick={handleImportPluginClick}
+                    >
+                      {importingPlugin ? (
+                        <Spinner data-icon="inline-start" />
+                      ) : (
+                        <Upload data-icon="inline-start" className="size-4 shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {importingPlugin ? t("importingPlugin") : t("importPlugin")}
+                      </span>
+                    </Button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".zip,application/zip"
+                      className="hidden"
+                      data-onboarding-import-input=""
+                      disabled={preview || installing || importingPlugin || exiting}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ""
+                        void handlePluginFileSelected(file)
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-4 h-10 w-full rounded-xl border-dashed transition-transform active:scale-[0.99]"
+                    disabled={installing || schoolsLoading}
+                    onClick={() => retrySchoolDiscovery()}
+                  >
+                    {schoolsLoading ? (
+                      <Spinner data-icon="inline-start" />
+                    ) : (
+                      <Globe data-icon="inline-start" className="size-4" />
+                    )}
+                    {t("moreSchools")}
+                  </Button>
+                )}
 
                 <p className="mt-5 text-xs text-muted-foreground">{t("schoolLocked")}</p>
 
                 <Button
                   className="mt-2.5 h-11 w-full rounded-xl bg-primary text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.985]"
-                  disabled={installing || exiting || !activeSchoolId}
+                  disabled={installing || importingPlugin || exiting || !activeSchoolId}
                   onClick={() => void selectSchoolAndContinue()}
                 >
                   {installing ? <Spinner data-icon="inline-start" /> : null}
@@ -1128,9 +1294,45 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
                 </Button>
 
                 {renderSlot("onboarding.school.footer", {
-                  disabled: installing || exiting,
+                  disabled: installing || importingPlugin || exiting,
                   dismissWithHandoff,
                 })}
+
+                <Dialog open={sideloadDialogOpen} onOpenChange={setSideloadDialogOpen}>
+                  <DialogContent className="sm:max-w-md" data-onboarding-sideload-dialog="">
+                    <DialogHeader>
+                      <DialogTitle className="flex items-center gap-2">
+                        <ShieldAlert className="size-4 text-amber-600 dark:text-amber-400" />
+                        <span>{t("sideloadWarningTitle")}</span>
+                      </DialogTitle>
+                      <DialogDescription>{t("sideloadWarningDesc")}</DialogDescription>
+                    </DialogHeader>
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm text-foreground select-none">
+                      <Checkbox
+                        checked={dontShowSideloadAgain}
+                        onCheckedChange={(checked) => setDontShowSideloadAgain(checked === true)}
+                        data-onboarding-sideload-dont-show=""
+                      />
+                      <span>{t("sideloadWarningDontShow")}</span>
+                    </label>
+                    <DialogFooter>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setSideloadDialogOpen(false)}
+                      >
+                        {t("sideloadWarningCancel")}
+                      </Button>
+                      <Button
+                        type="button"
+                        data-onboarding-sideload-confirm=""
+                        onClick={confirmSideloadWarning}
+                      >
+                        {t("sideloadWarningContinue")}
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
               </section>
             ) : (
               <section key="permissions" data-onboarding-step="permissions">

@@ -6,6 +6,7 @@ import {
   PLUGIN_API_VERSION,
   type MarketplacePlugin,
   type PluginConfig,
+  type PluginManifest,
   type PluginPackageRuntime,
 } from "@orahako/sdk"
 import "./slots"
@@ -67,21 +68,27 @@ function resolveProviderSchoolId(plugin: MarketplacePlugin): string | undefined 
 
 function mergeDiscoveredSchools(
   base: readonly OnboardingSchoolChoice[],
+  imported: readonly OnboardingSchoolChoice[],
   plugins: readonly MarketplacePlugin[]
 ): readonly OnboardingSchoolChoice[] {
   const known = new Set(base.map((school) => school.id))
-  const discovered: OnboardingSchoolChoice[] = []
+  const combined: OnboardingSchoolChoice[] = [...base]
+  for (const school of imported) {
+    if (known.has(school.id)) continue
+    known.add(school.id)
+    combined.push(school)
+  }
   for (const plugin of plugins) {
     const schoolId = resolveProviderSchoolId(plugin)
     if (!schoolId || known.has(schoolId)) continue
     known.add(schoolId)
-    discovered.push({
+    combined.push({
       id: schoolId,
       name: plugin.name,
       bundleId: plugin.id,
     })
   }
-  return discovered.length > 0 ? [...base, ...discovered] : base
+  return combined
 }
 
 export const onboardingPlugin = definePlugin({
@@ -160,6 +167,14 @@ export const onboardingPlugin = definePlugin({
     const schoolsLoading = createObservableSource(false)
     const schoolsError = createObservableSource<string | null>(null)
     const preview = createObservableSource(false)
+    let importedSchools: OnboardingSchoolChoice[] = []
+    let discoveredMarketPlugins: readonly MarketplacePlugin[] = []
+
+    const syncSchools = (): void => {
+      schools.set(
+        mergeDiscoveredSchools(configuredSchools, importedSchools, discoveredMarketPlugins)
+      )
+    }
 
     const discoverSchools = async (): Promise<void> => {
       if (disposed) return
@@ -171,7 +186,8 @@ export const onboardingPlugin = definePlugin({
           resolveRuntimeMarketUrl(packageRuntime, config.marketUrl)
         )
         if (disposed || generation !== discoveryGeneration) return
-        schools.set(mergeDiscoveredSchools(configuredSchools, index.plugins))
+        discoveredMarketPlugins = index.plugins
+        syncSchools()
       } catch (error) {
         if (disposed || generation !== discoveryGeneration) return
         schoolsError.set(error instanceof Error ? error.message : String(error))
@@ -182,11 +198,39 @@ export const onboardingPlugin = definePlugin({
       }
     }
 
+    const importCustomPlugin = async (
+      file: Blob
+    ): Promise<{
+      readonly manifest: PluginManifest
+      readonly addedSchoolIds: readonly string[]
+    }> => {
+      if (typeof packageRuntime.installPackage !== "function") {
+        throw new Error("Plugin package sideload is unavailable")
+      }
+      const beforeIds = new Set(providers.listProviders())
+      const manifest = await packageRuntime.installPackage(file)
+      const addedSchoolIds = providers.listProviders().filter((id) => !beforeIds.has(id))
+      if (!disposed && addedSchoolIds.length > 0) {
+        const addedSet = new Set(addedSchoolIds)
+        importedSchools = [
+          ...importedSchools.filter((school) => !addedSet.has(school.id)),
+          ...addedSchoolIds.map((schoolId) => ({
+            id: schoolId,
+            name: manifest.name,
+            bundleId: manifest.id,
+            local: true,
+          })),
+        ]
+        syncSchools()
+      }
+      return { manifest, addedSchoolIds }
+    }
+
     const activateSchoolChoice = async (school: OnboardingSchoolChoice): Promise<void> => {
       if (disposed) return
-      const builtinReady = school.builtin === true && providers.hasProvider(school.id)
+      const providerReady = providers.hasProvider(school.id)
 
-      if (!builtinReady) {
+      if (!providerReady) {
         const pluginId = school.bundleId ?? `${school.id}${PROVIDER_PLUGIN_SUFFIX}`
         const marketUrl = resolveRuntimeMarketUrl(packageRuntime, config.marketUrl)
         const { index } = await loadPluginMarket(marketUrl)
@@ -263,6 +307,8 @@ export const onboardingPlugin = definePlugin({
             isNative: () => native.isNative,
             hasNativeNotifications: () => native.capabilities.has("notifications.core@1"),
             hasProvider: (schoolId: string) => providers.hasProvider(schoolId),
+            canImportPlugin: () => typeof packageRuntime.installPackage === "function",
+            importCustomPlugin,
             activateSchoolChoice,
             checkNotificationPermission: () => checkNativePermission("checkPermissions", "granted"),
             checkExactAlarmPermission: () =>

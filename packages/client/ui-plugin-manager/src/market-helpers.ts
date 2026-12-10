@@ -4,6 +4,7 @@ import {
   type MarketplaceBundle,
   type MarketplaceCategory,
   type MarketplacePlugin,
+  type MarketplacePluginStats,
   type MarketplaceRelease,
   type PluginFormFactor,
   type PluginKind,
@@ -14,7 +15,7 @@ import {
 import { pluginCategory, resolveCategoryLabel } from "./categories"
 import type { PluginsDictionary } from "./dictionary"
 
-export type MarketSortMode = "recommended" | "updated" | "name"
+export type MarketSortMode = "recommended" | "popular" | "trending" | "updated" | "name"
 export type AppearanceRole = "theme" | "shell"
 
 export interface MarketInstalledEntry {
@@ -34,6 +35,18 @@ export interface MarketSortOptions {
   readonly installedById: ReadonlyMap<string, MarketInstalledEntry>
   readonly bundlePluginIds: ReadonlySet<string>
   readonly pinnedInstalledIds?: ReadonlySet<string>
+  readonly statsById?: Readonly<Record<string, MarketplacePluginStats>>
+}
+
+export function formatDownloadCount(count: number, locale: PluginLocale): string {
+  if (!Number.isFinite(count) || count <= 0) return "0"
+  if (count < 1000) return String(Math.trunc(count))
+  if (locale === "zh" && count >= 10_000) {
+    const val = count / 10_000
+    return `${val >= 100 ? Math.round(val) : val.toFixed(1).replace(/\.0$/, "")}万`
+  }
+  const k = count / 1000
+  return `${k >= 100 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, "")}k`
 }
 
 export function collectBundlePluginIds(bundles: readonly MarketplaceBundle[]): Set<string> {
@@ -90,6 +103,7 @@ export function sortMarketPlugins(
     installedById,
     bundlePluginIds,
     pinnedInstalledIds,
+    statsById,
   } = options
   const collatorLocale = locale === "zh" ? "zh-CN" : "en"
 
@@ -104,6 +118,7 @@ export function sortMarketPlugins(
       // actions (e.g. "Apply theme") do not jump to the bottom or get folded out of sight.
       const keepInPlace = Boolean(pinnedInstalledIds?.has(plugin.id))
       const actionRank = hasUpdate ? 0 : installed && !keepInPlace ? 2 : 1
+      const stats = statsById?.[plugin.id]
       return [
         plugin.id,
         {
@@ -113,6 +128,9 @@ export function sortMarketPlugins(
           formFactorRank: isFormFactorMatched(release, currentFormFactor) ? 0 : 1,
           bundleRank: bundlePluginIds.has(plugin.id) ? 0 : 1,
           publishedAt: releasePublishedTimestamp(release),
+          downloadsTotal: stats?.downloadsTotal ?? 0,
+          downloads7d: stats?.downloads7d ?? 0,
+          downloads30d: stats?.downloads30d ?? 0,
         },
       ]
     })
@@ -131,6 +149,15 @@ export function sortMarketPlugins(
       if (ma.trustRank !== mb.trustRank) return ma.trustRank - mb.trustRank
       if (ma.formFactorRank !== mb.formFactorRank) return ma.formFactorRank - mb.formFactorRank
       if (ma.bundleRank !== mb.bundleRank) return ma.bundleRank - mb.bundleRank
+      if (ma.publishedAt !== mb.publishedAt) return mb.publishedAt - ma.publishedAt
+    } else if (sortMode === "popular") {
+      if (ma.downloadsTotal !== mb.downloadsTotal) return mb.downloadsTotal - ma.downloadsTotal
+      if (ma.downloads7d !== mb.downloads7d) return mb.downloads7d - ma.downloads7d
+      if (ma.publishedAt !== mb.publishedAt) return mb.publishedAt - ma.publishedAt
+    } else if (sortMode === "trending") {
+      if (ma.downloads7d !== mb.downloads7d) return mb.downloads7d - ma.downloads7d
+      if (ma.downloads30d !== mb.downloads30d) return mb.downloads30d - ma.downloads30d
+      if (ma.downloadsTotal !== mb.downloadsTotal) return mb.downloadsTotal - ma.downloadsTotal
       if (ma.publishedAt !== mb.publishedAt) return mb.publishedAt - ma.publishedAt
     } else if (sortMode === "updated") {
       if (ma.publishedAt !== mb.publishedAt) return mb.publishedAt - ma.publishedAt

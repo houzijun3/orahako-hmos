@@ -94,12 +94,58 @@ export function parseTaskTimestamp(value: string | undefined): number | undefine
   return Number.isFinite(timestamp) ? timestamp : undefined
 }
 
+export function getTaskEndTimestamp(task: EvaluationTask): number | undefined {
+  return task.endTimestamp ?? parseTaskTimestamp(task.endAt ?? task.endTime)
+}
+
+export type EvaluationDeadlineUrgency = "critical" | "soon" | "normal"
+
+export interface EvaluationDeadlineSummary {
+  readonly task: EvaluationTask
+  readonly endTimestamp: number
+  readonly remainingMs: number
+  readonly urgency: EvaluationDeadlineUrgency
+}
+
+const HOUR_MS = 60 * 60 * 1000
+const CRITICAL_DEADLINE_MS = 24 * HOUR_MS
+const SOON_DEADLINE_MS = 72 * HOUR_MS
+
+export function getNearestEvaluationDeadline(
+  tasks: readonly EvaluationTask[],
+  now = Date.now()
+): EvaluationDeadlineSummary | null {
+  let nearest: { readonly task: EvaluationTask; readonly endTimestamp: number } | null = null
+  for (const task of tasks) {
+    if (!isEvaluationTaskActive(task, now)) continue
+    const endTimestamp = getTaskEndTimestamp(task)
+    if (endTimestamp === undefined || endTimestamp <= now) continue
+    if (!nearest || endTimestamp < nearest.endTimestamp) {
+      nearest = { task, endTimestamp }
+    }
+  }
+  if (!nearest) return null
+  const remainingMs = nearest.endTimestamp - now
+  const urgency: EvaluationDeadlineUrgency =
+    remainingMs <= CRITICAL_DEADLINE_MS
+      ? "critical"
+      : remainingMs <= SOON_DEADLINE_MS
+        ? "soon"
+        : "normal"
+  return {
+    task: nearest.task,
+    endTimestamp: nearest.endTimestamp,
+    remainingMs,
+    urgency,
+  }
+}
+
 export function isEvaluationTaskActive(task: EvaluationTask, now = Date.now()): boolean {
   const startTimestamp = task.startTimestamp ?? parseTaskTimestamp(task.startAt ?? task.startTime)
   if (startTimestamp !== undefined && now < startTimestamp) {
     return false
   }
-  const endTimestamp = task.endTimestamp ?? parseTaskTimestamp(task.endAt ?? task.endTime)
+  const endTimestamp = getTaskEndTimestamp(task)
   if (endTimestamp !== undefined && now > endTimestamp) {
     return false
   }
