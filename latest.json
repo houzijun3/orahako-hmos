@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
   "bundleName": "me.uwen.orahako",
-  "versionName": "0.1.9",
-  "versionCode": 10,
-  "sourceCommit": "48c910113600b01c28efdb9cb9dbeaffa3de12a8",
+  "versionName": "0.1.10",
+  "versionCode": 11,
+  "sourceCommit": "1eb8f4d3fd4bc1916912577d8e6887dcc88a89f6",
   "artifact": {
-    "name": "orahako-0.15.0-canary.25-harmony-0.1.9-unsigned.hap",
-    "size": 5480103,
-    "sha256": "5b121ccc3c40f6986086adb5f58c30852c3b58241a6936569cf732a2e5998374",
+    "name": "orahako-0.15.0-canary.27-harmony-0.1.10-unsigned.hap",
+    "size": 5491172,
+    "sha256": "8ddd992a6153f12d838c49622f4bfbc57fb83724ad3d46a08063b6a9baaa9d86",
     "unsigned": true
   },
-  "tag": "hmos-v0.1.9",
-  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.9/orahako-0.15.0-canary.25-harmony-0.1.9-unsigned.hap",
-  "body": "## 更新说明\n\n### 新功能\n\n- 插件详情增加 README 介绍、源码仓库和问题反馈入口。\n- 插件市场增加下载统计、下载量排序和当前设备筛选。\n- 初次引导支持导入自定义插件；选择 ZIP 前会先提示运行外部代码的注意事项。\n- 总览中的课表和考试信息联动，评教临近截止时增加提示。\n\n### Bug 修复\n\n- 修复鸿蒙离线页面读取新增插件 README 和下载统计时的跨域问题，统一经原生网络加载。\n\n### 改进\n\n- 优化底部导航高度、弹层底部布局和桌面滚动条。\n- 合并上游 21 个提交至 fa75ee0，Web 0.15.0-canary.25、SDK/CLI 0.3.8；鸿蒙版本 0.1.9，版本码 10。\n- 保留现有匿名统计同意开关和鸿蒙版本标识；上游新增的 Capacitor 设备采集不在鸿蒙调用。\n\n上游新增的原生后台媒体播放、通知/提醒和桌面组件为 Android 功能，本次未移植至鸿蒙。\n\n## 下载与安装\n\n附件 HAP 为 **unsigned 未签名包**，需要使用自己的开发者证书签名后安装；覆盖安装需沿用已安装版本的签名身份。应用内“检查更新”仅负责下载、校验和保存 HAP，不自动安装。\n\n附带完整对应源码、确切提交与 SHA-256 校验文件，继续遵循 GPL-3.0。个人证书、设备 profile 和签名调试包不公开分发。\n\n验证通过：692 项单元测试、13 项鸿蒙桥测试、类型/格式/架构检查、Web/ArkTS/HAP 构建及完整浏览器模拟桥回归。Android 原生组合检查通过；Android 单元测试受本机缺少 SDK 限制未完成。本轮按用户要求未做手机测试。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.8...hmos-v0.1.9\n"
+  "tag": "hmos-v0.1.10",
+  "downloadUrl": "https://github.com/houzijun3/orahako-hmos/releases/download/hmos-v0.1.10/orahako-0.15.0-canary.27-harmony-0.1.10-unsigned.hap",
+  "body": "## 更新说明\n\n### 破坏性变更\n\n- 自定义 Shell 需适配 SDK 0.3.9 的公共 shell.dock 槽位及统一底部避让契约；使用新接口的外部插件需声明相应最低应用版本。\n\n### 新功能\n\n- 启动耗时较长时显示插件加载提示，可直接选择“以安全模式启动”，暂时跳过外部插件进入应用。\n- 新增统一底部停靠区，方便插件在导航栏上方展示常驻内容，并自动为页面留出空间。\n\n### Bug 修复\n\n- 修复侧栏分隔线宽度和账户分组间距问题。\n- 为启动时的外部插件导入增加超时保护，减少异常插件导致长时间停留在启动页的情况。\n\n### 改进\n\n- 较长的插件 README 默认收起，可按需展开或收回。\n- 优化启动页动画、底部导航及浮层避让。\n- 同步上游 10 个提交至 09cf83f5，Web 0.15.0-canary.27、SDK/CLI 0.3.9；鸿蒙版本 0.1.10，版本码 11。\n- 跟进上游 Web 代理配置重构；该设置只在 PWA 中启用，鸿蒙继续使用原生网络。\n\n## 下载与安装\n\n附件 HAP 为 **unsigned 未签名包**，需要使用自己的开发者证书签名后安装；覆盖安装需沿用已安装版本的签名身份。应用内“检查更新”仅负责下载、校验和保存 HAP，不自动安装。\n\n附带完整对应源码、确切提交与 SHA-256 校验文件，继续遵循 GPL-3.0。个人证书、设备 profile 和签名调试包不公开分发。\n\n电脑端验证包含 698 项单元测试、13 项鸿蒙桥测试、类型/格式/架构检查、Web/ArkTS/HAP 构建，以及浏览器模拟桥回归。本轮按用户要求未做手机测试；Android 源码未变，未重复执行 Android 构建。\n\n**Full Changelog**: https://github.com/houzijun3/orahako-hmos/compare/hmos-v0.1.9...hmos-v0.1.10\n"
 }
