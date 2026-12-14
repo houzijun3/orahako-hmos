@@ -1,3 +1,7 @@
+> [!WARNING]
+> **本第三方鸿蒙移植项目已于 2026-12-14 停止维护并归档。** 官方上游已提供 HarmonyOS HAP，请转至 [官方 Releases](https://github.com/Youwenqwq/orahako/releases)，并阅读 [官方安装指南](https://github.com/Youwenqwq/orahako/blob/main/docs/HARMONY_INSTALL.md)。
+> 历史源码与发行包继续保留；迁移前请备份，覆盖安装及数据兼容性未经验证。详见 [停更公告](harmony/ARCHIVED.md)。
+
 > HarmonyOS 移植源码与发布仓库：**houzijun3/orahako-hmos**。
 > 基于 Youwenqwq/orahako v0.15.0-canary.27，保留原项目 GPL-3.0 许可证和版权声明。
 > 鸿蒙修改日期：2026-12-08；修改与来源见 [NOTICE](harmony/NOTICE) 和 [来源记录](harmony/ATTRIBUTION.md)。
@@ -31,7 +35,7 @@ API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI�
 
 默认组合提供成绩与 GPA、日程、考试与补考、学生信息、培养方案、评教、校园服务、通知、桌面小组件和扩展 Shell；具体可用功能由当前 Provider 的能力切片与 `supportedPlugins` 决定。
 
-鸿蒙版从 [本项目 Releases](https://github.com/houzijun3/orahako-hmos/releases) 下载未签名 HAP 与对应完整源码，使用自己的开发者证书签名后安装。构建、签名及功能边界见 [鸿蒙移植说明](harmony/README.md)。应用内手动检查更新后会自动下载新版 HAP，并提供保存，不调用安装器。
+鸿蒙版请从 [官方 Releases](https://github.com/Youwenqwq/orahako/releases) 获取 HAP，并按 [官方安装指南](https://github.com/Youwenqwq/orahako/blob/main/docs/HARMONY_INSTALL.md) 签名安装。本移植版已停更，[历史 Releases](https://github.com/houzijun3/orahako-hmos/releases) 与 [构建说明](harmony/README.md) 仅供存档查阅；旧版应用内更新源不再提供后续版本。
 
 - **获取应用**：上游 Android 版从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载最新签名 APK；Web 端为同一代码库导出的静态 PWA，原生端通过 Capacitor 打包并支持 OTA 热更新。
 - **插件与市场**：应用内市场由社区仓库 [`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 维护（插件作者可通过 Pull Request 提交声明式收录），安装包下载后强制校验 SHA-256。应用内插件管理器也支持从本地安装可信来源的 ZIP 包。

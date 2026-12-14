@@ -1,3 +1,7 @@
+> [!WARNING]
+> **本第三方移植项目已于 2026-12-14 停更并归档，以下为历史实现与构建记录。** 后续请使用 [官方 HarmonyOS HAP](https://github.com/Youwenqwq/orahako/releases)，并按 [官方安装指南](https://github.com/Youwenqwq/orahako/blob/main/docs/HARMONY_INSTALL.md) 签名安装。
+> 迁移前请备份，覆盖安装及数据兼容性未经验证。详见 [停更公告](ARCHIVED.md)。
+
 # HarmonyOS 7 移植
 
 基于上游 `0.15.0-canary.27` 及标签之后的更新，SDK 0.3.9（`09cf83f599f3e7462f25167eedf7eb45bacb2d0f`）。
